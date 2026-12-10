@@ -19,7 +19,7 @@ describe('OpsPilot shell', () => {
 
     render(<App />)
 
-    expect(await screen.findByText('Choose a seeded user.')).toBeInTheDocument()
+    expect(await screen.findByText('Choose a demo role')).toBeInTheDocument()
   })
 
   it('filters the incident list and supports the empty state', async () => {
@@ -130,6 +130,6 @@ describe('OpsPilot shell', () => {
     await screen.findByText('Resolve')
     await screen.findByRole('button', { name: 'Resolve' }).then(button => button.click())
     expect(await screen.findByText('Someone else changed this incident.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reload latest' })).toBeInTheDocument()
   })
 })

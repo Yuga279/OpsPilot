@@ -38,7 +38,7 @@ afterEach(() => {
 
 function chooseFile(file: File) {
   fireEvent.change(screen.getByLabelText(/^File/), { target: { files: [file] } })
-  fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Upload document' }))
 }
 
 describe('upload', () => {
@@ -133,8 +133,8 @@ describe('document detail', () => {
 
 describe('search', () => {
   function ask() {
-    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'pool?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.change(screen.getByLabelText('What do you need help with?'), { target: { value: 'pool?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search runbooks' }))
   }
 
   it('renders a result with heading, page and score', async () => {

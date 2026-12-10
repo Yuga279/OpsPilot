@@ -9,6 +9,7 @@ export function DocumentDetailPage({ id, role }: { id: string, role: Role }) {
   const [doc, setDoc] = React.useState<KnowledgeDocument | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [actionError, setActionError] = React.useState<string | null>(null)
+  const [actionBusy, setActionBusy] = React.useState(false)
 
   const load = React.useCallback(() => {
     getDocument(id)
@@ -24,13 +25,17 @@ export function DocumentDetailPage({ id, role }: { id: string, role: Role }) {
   usePolling(doc !== null && isInFlight(doc.status), load)
 
   async function act(action: () => Promise<KnowledgeDocument>) {
+    if (actionBusy) return
     setActionError(null)
+    setActionBusy(true)
     try {
       setDoc(await action())
     } catch (e) {
       setActionError(e instanceof ApiError && e.status === 404
         ? 'Document not found'
         : e instanceof Error ? e.message : 'The action failed.')
+    } finally {
+      setActionBusy(false)
     }
   }
 
@@ -40,21 +45,26 @@ export function DocumentDetailPage({ id, role }: { id: string, role: Role }) {
   }
 
   return (
-    <section className="page" aria-labelledby="detail-title">
-      <p><a href="#knowledge">← Back to knowledge</a></p>
+    <section id="main-content" className="page" aria-labelledby="detail-title">
+      <a className="back-link" href="#knowledge">← <span>Back to knowledge</span></a>
       {error && <p role="alert" className="form-error">{error}</p>}
       {!doc && !error && <p role="status">Loading document…</p>}
       {doc && (
         <>
-          <h1 id="detail-title">{doc.title}</h1>
-          <p><StatusBadge status={doc.status} />{doc.status === 'Deleting' && ' Deleting…'}</p>
+          <div className="page-heading">
+            <div><p className="eyebrow">KNOWLEDGE BASE / DOCUMENT</p><h1 id="detail-title">{doc.title}</h1><p className="page-description">{doc.fileName}</p></div>
+            <StatusBadge status={doc.status} />
+          </div>
+          {doc.status === 'Deleting' && <p className="inline-notice">This document is being deleted…</p>}
           {actionError && <p role="alert" className="form-error">{actionError}</p>}
           {isAdmin(role) && (
-            <div className="toolbar">
-              <button type="button" onClick={() => void act(() => reindexDocument(doc.id))}>Re-index</button>
-              <button type="button" className="danger" onClick={onDelete}>Delete</button>
+            <div className="toolbar document-actions">
+              <button type="button" disabled={actionBusy} onClick={() => void act(() => reindexDocument(doc.id))}>{actionBusy ? 'Working…' : 'Re-index'}</button>
+              <button type="button" className="danger" disabled={actionBusy} onClick={onDelete}>Delete</button>
             </div>
           )}
+          <div className="detail-card document-detail-card">
+          <div className="section-title"><h2>Document details</h2><p>Indexing, ownership, and source metadata.</p></div>
           <dl className="meta">
             <dt>File name</dt><dd>{doc.fileName}</dd>
             <dt>Content type</dt><dd>{doc.contentType}</dd>
@@ -72,6 +82,7 @@ export function DocumentDetailPage({ id, role }: { id: string, role: Role }) {
             <dt>Updated</dt><dd>{new Date(doc.updatedAtUtc).toLocaleString()}</dd>
             <dt>Indexed</dt><dd>{doc.indexedAtUtc ? new Date(doc.indexedAtUtc).toLocaleString() : '—'}</dd>
           </dl>
+          </div>
         </>
       )}
     </section>

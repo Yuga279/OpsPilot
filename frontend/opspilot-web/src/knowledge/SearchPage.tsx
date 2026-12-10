@@ -19,6 +19,7 @@ export function SearchPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (busy) return
     const trimmed = query.trim()
     if (trimmed.length < 1 || trimmed.length > 2000) {
       setError('Enter a question of 1 to 2000 characters.')
@@ -37,22 +38,24 @@ export function SearchPage() {
   }
 
   return (
-    <section className="page" aria-labelledby="search-title">
-      <h1 id="search-title">Search knowledge</h1>
-      <form className="panel" onSubmit={e => void submit(e)}>
-        <label>Question
-          <textarea rows={3} maxLength={2000} value={query} onChange={e => setQuery(e.target.value)} />
-        </label>
-        <button type="submit" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
+    <section id="main-content" className="page search-page" aria-labelledby="search-title">
+      <div className="page-heading"><div><p className="eyebrow">KNOWLEDGE BASE / DISCOVERY</p><h1 id="search-title">Search knowledge</h1><p className="page-description">Find relevant operational guidance across your indexed runbooks.</p></div></div>
+      <form className="panel search-form" onSubmit={e => void submit(e)}>
+        <label htmlFor="knowledge-question">What do you need help with?</label>
+        <textarea id="knowledge-question" rows={3} maxLength={2000} value={query} onChange={e => setQuery(e.target.value)} placeholder="e.g. How do I troubleshoot database connection pool exhaustion?" />
+        <div className="search-form-footer">
+          <span>Searches your tenant’s indexed documents</span>
+          <button className="primary-button" type="submit" disabled={busy || !query.trim()}>{busy ? <><span className="spinner spinner-light" /> Searching…</> : <><span aria-hidden="true">⌕</span> Search runbooks</>}</button>
+        </div>
       </form>
-      {busy && <p role="status">Searching…</p>}
+      {busy && <p role="status" className="loading-state"><span className="spinner" />Searching your knowledge base…</p>}
       {error && <p role="alert" className="form-error">{error}</p>}
-      {results && results.length === 0 && <p role="status">No matching passages found.</p>}
+      {results && results.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true">⌕</span><strong>No matching passages</strong><p>Try a different query or include service names and symptoms.</p></div>}
       {results && results.length > 0 && (
-        <ol className="results">
+        <div className="search-results-heading"><h2>Relevant passages</h2><span>{results.length} results</span><ol className="results">
           {results.map(r => (
             <li key={r.chunkId} className="result">
-              <h2><a href={`#knowledge/${r.documentId}`}>{r.documentTitle}</a></h2>
+              <h3><a href={`#knowledge/${r.documentId}`}>{r.documentTitle}</a><span className="result-open" aria-hidden="true">↗</span></h3>
               <p className="result-meta">
                 {r.headingPath && <span>{r.headingPath}</span>}
                 {r.page !== null && <span>Page {r.page}</span>}
@@ -61,7 +64,7 @@ export function SearchPage() {
               <p className="result-text">{r.text}</p>
             </li>
           ))}
-        </ol>
+        </ol></div>
       )}
     </section>
   )

@@ -165,8 +165,13 @@ The evaluation report shows measured results against the agreed thresholds.
 - [x] The cross-tenant retrieval test passes against Pinecone.
 - [x] A dimension mismatch is refused (against the real index).
 - [x] Knowledge UI complete.
-- [ ] Datasets committed; the evaluation report meets the thresholds or
-  records the gaps.
+- [x] Datasets committed; the evaluation report meets the thresholds or
+  records the gaps. Live run 2026-12-10
+  ([`rag-2026-12-10-live.md`](../../ai-platform/evaluation/reports/rag-2026-12-10-live.md)):
+  recall@5 0.976, MRR@5 0.841, citation validity 1.0, leakage 0; 119 chunks
+  indexed and all 120 vectors deleted afterwards. Run with `--delay 12`
+  to stay under the Gemini rate limit.
+- [ ] End-to-end walkthrough in the UI with all five apps running.
 
 ### Implementation status (2026-12-10)
 
@@ -193,12 +198,12 @@ The ticked items are verified by automated tests with fake providers:
   exercises the whole pipeline with citation validity 1.0 and leakage 0; it
   is not a retrieval-quality measurement.
 
-Still open, all blocked on Phase 1's live provider validation:
+Live validation on 2026-12-10: the embedding identity is recorded (ADR 0004
+follow-up), `tests/test_live_providers.py` passed 2/2 against Pinecone, and
+the live evaluation met every threshold.
 
-- Choose and record the embedding identity (ADR 0004 follow-up).
-- Run `tests/test_live_providers.py` (`OPSPILOT_LIVE_RAG_TESTS=1`) for the
-  Pinecone cross-tenant and dimension-mismatch checks.
-- Run `evaluation/rag/run_rag_eval.py --mode live` and commit its report.
+Still open:
+
 - Walk through the acceptance gate end to end with all five apps running.
 
 Known limits: the identity cutover in ADR 0017 (search stays on the old

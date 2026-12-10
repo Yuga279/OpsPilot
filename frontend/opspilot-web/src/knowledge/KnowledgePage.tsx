@@ -16,6 +16,7 @@ function UploadForm({ onUploaded }: { onUploaded: () => void }) {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (busy) return
     setError(null)
     setExistingId(null)
     setSuccess(null)
@@ -53,7 +54,7 @@ function UploadForm({ onUploaded }: { onUploaded: () => void }) {
       <label>Source (optional)
         <input type="text" maxLength={200} value={source} onChange={e => setSource(e.target.value)} />
       </label>
-      <button type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button>
+      <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload document'}</button>
       {error && (
         <p role="alert" className="form-error">
           {error}{existingId && <> <a href={`#knowledge/${existingId}`}>View existing document</a></>}
@@ -74,6 +75,7 @@ export function KnowledgePage({ role }: { role: Role }) {
   const [data, setData] = React.useState<KnowledgeDocumentPage | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<string | null>(null)
+  const [reindexing, setReindexing] = React.useState(false)
 
   const load = React.useCallback(() => {
     listDocuments(status, page, 25)
@@ -85,31 +87,38 @@ export function KnowledgePage({ role }: { role: Role }) {
   usePolling(data?.items.some(d => isInFlight(d.status)) ?? false, load)
 
   async function onReindexAll() {
+    if (reindexing) return
     setNotice(null)
+    setReindexing(true)
     try {
       const result = await reindexAll()
       setNotice(`Queued ${result.queued} document(s) for re-indexing.`)
       load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Re-index all failed.')
+    } finally {
+      setReindexing(false)
     }
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
 
   return (
-    <section className="page" aria-labelledby="knowledge-title">
-      <h1 id="knowledge-title">Knowledge</h1>
+    <section id="main-content" className="page" aria-labelledby="knowledge-title">
+      <div className="page-heading">
+        <div><p className="eyebrow">KNOWLEDGE BASE</p><h1 id="knowledge-title">Knowledge</h1><p className="page-description">Manage runbooks and operational documents used to investigate incidents.</p></div>
+        {data && <div className="page-stat"><strong>{data.totalCount}</strong><span>documents</span></div>}
+      </div>
       {canUpload(role) && <UploadForm onUploaded={() => { setPage(1); load() }} />}
 
-      <div className="toolbar">
+      <div className="toolbar document-toolbar">
         <label>Status
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
             <option value="">All</option>
             {documentStatuses.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
-        {isAdmin(role) && <button type="button" onClick={() => void onReindexAll()}>Re-index all</button>}
+        {isAdmin(role) && <button type="button" disabled={reindexing} onClick={() => void onReindexAll()}>{reindexing ? 'Queueing…' : 'Re-index all'}</button>}
       </div>
 
       {notice && <p role="status">{notice}</p>}
@@ -117,27 +126,29 @@ export function KnowledgePage({ role }: { role: Role }) {
       {!data && !error && <p role="status">Loading documents…</p>}
       {data && data.items.length === 0 && <p role="status">No documents found.</p>}
       {data && data.items.length > 0 && (
-        <table className="doc-table">
-          <thead>
-            <tr><th>Title</th><th>File</th><th>Status</th><th>Chunks</th><th>Updated</th></tr>
-          </thead>
-          <tbody>
-            {data.items.map(d => (
-              <tr key={d.id}>
-                <td><a href={`#knowledge/${d.id}`}>{d.title}</a></td>
-                <td>{d.fileName}</td>
-                <td>
+        <div className="doc-table-wrap">
+          <table className="doc-table">
+            <thead>
+              <tr><th>Title</th><th>File</th><th>Status</th><th>Chunks</th><th>Updated</th></tr>
+            </thead>
+            <tbody>
+              {data.items.map(d => (
+                <tr key={d.id}>
+                  <td data-label="Title"><a href={`#knowledge/${d.id}`}>{d.title}</a></td>
+                  <td data-label="File">{d.fileName}</td>
+                  <td data-label="Status">
                   <StatusBadge status={d.status} />
                   {d.status === 'Failed' && (
                     <div className="failure">{d.failureCode}{d.failureMessage ? `: ${d.failureMessage}` : ''}</div>
                   )}
-                </td>
-                <td>{d.chunkCount}</td>
-                <td>{new Date(d.updatedAtUtc).toLocaleString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  </td>
+                  <td data-label="Chunks">{d.chunkCount}</td>
+                  <td data-label="Updated">{new Date(d.updatedAtUtc).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {data && (
         <div className="pager">
