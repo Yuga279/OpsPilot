@@ -37,5 +37,8 @@ heading and page, deduplicated and ranked results, and permission filters.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 2 chunker tests and the RAG
-evaluation report (ADR 0030).
+Phase 2 (2026-12-10): `test_parsing_and_chunking.py` covers heading paths,
+page numbers, bounded chunk sizes, and overlap that stays within a section;
+`test_v1_api.py` covers deduplication, the 3-chunks-per-document cap, and the
+document filter. Tokens are estimated as 4 characters each. The live
+evaluation report is still to come.

@@ -1,5 +1,28 @@
 # Evaluation and simulation datasets
 
-Version-controlled, synthetic runbooks, incident fixtures, simulated logs,
-and evaluation cases belong here when their owning phase defines the data
-contract. Do not add production data, credentials, or copied customer logs.
+Version-controlled, **synthetic** data for the fictional company "OpsPilot demo".
+Nothing here is real: no real people, companies, hostnames, customers, or
+secrets. Do not add production data, credentials, or copied customer logs.
+
+| Folder | Content |
+|---|---|
+| `runbooks/` | Operational runbooks (Markdown, one `#` title, `##`/`###` sections). Indexed by the Phase 2 RAG evaluation and retrieved by the Phase 4 agent. The Payment API connection-pool runbook matches the `payment-db-pool-exhaustion` scenario. |
+| `incidents/` | Past incident write-ups: summary, timeline, root cause, resolution, follow-ups. Includes an earlier connection-pool incident (Payment API 2.1.3). |
+| `eval/rag-questions.jsonl` | RAG evaluation questions, one JSON object per line. |
+
+Simulated logs for Phase 4 will be added under `simulated-logs/` by that phase.
+
+## `eval/rag-questions.jsonl` schema
+
+```json
+{"id": "q01", "question": "...", "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md", "expected_heading": "Mitigation"}
+```
+
+- `id`: unique question id.
+- `question`: natural-language question, paraphrased rather than copied from the heading.
+- `expected_document`: path relative to `datasets/`.
+- `expected_heading`: exact text of the innermost heading in that file under which the answer appears.
+
+A retrieval result is a hit when its document is `expected_document` and its
+heading path (`"A > B > C"`) contains `expected_heading`. The evaluation runner
+is in `ai-platform/evaluation/rag/`.

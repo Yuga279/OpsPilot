@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using OpsPilot.Domain.Audit;
+using OpsPilot.Domain.Knowledge;
 using OpsPilot.Domain.Messaging;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Domain.Incidents;
@@ -26,6 +27,11 @@ public sealed class OpsPilotDbContext : DbContext
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
     public DbSet<TenantIncidentCounter> TenantIncidentCounters => Set<TenantIncidentCounter>();
+    public DbSet<KnowledgeDocument> KnowledgeDocuments => Set<KnowledgeDocument>();
+    public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
+
+    /// <summary>The tenant this context is scoped to, or null when it fails closed.</summary>
+    public Guid? TenantId => _tenantId;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -126,6 +132,45 @@ public sealed class OpsPilotDbContext : DbContext
             entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
         });
 
+        modelBuilder.Entity<KnowledgeDocument>(entity =>
+        {
+            entity.ToTable("KnowledgeDocuments", "knowledge");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.FileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Sha256).HasMaxLength(64).IsFixedLength().IsUnicode(false).IsRequired();
+            entity.Property(x => x.Source).HasMaxLength(200);
+            entity.Property(x => x.FailureCode).HasMaxLength(100);
+            entity.Property(x => x.FailureMessage).HasMaxLength(2000);
+            entity.Property(x => x.EmbeddingIdentity).HasMaxLength(300);
+            entity.Property(x => x.StorageKey).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            // Tenant plus SHA-256 is unique among non-deleted documents (ADR 0019).
+            entity.HasIndex(x => new { x.TenantId, x.Sha256 })
+                .IsUnique()
+                .HasFilter($"[Status] <> {(int)KnowledgeDocumentStatus.Deleted}")
+                .HasDatabaseName("UX_KnowledgeDocuments_Tenant_Sha256_Active");
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAtUtc })
+                .HasDatabaseName("IX_KnowledgeDocuments_Tenant_Status_Created");
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<KnowledgeChunk>(entity =>
+        {
+            entity.ToTable("KnowledgeChunks", "knowledge");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasMaxLength(100).IsUnicode(false);
+            entity.Property(x => x.HeadingPath).HasMaxLength(1000);
+            entity.Property(x => x.ContentHash).HasMaxLength(64).IsFixedLength().IsUnicode(false).IsRequired();
+            entity.Property(x => x.Text).HasColumnType("nvarchar(max)").IsRequired();
+            entity.Property(x => x.EmbeddingIdentity).HasMaxLength(300).IsRequired();
+            entity.HasIndex(x => new { x.TenantId, x.DocumentId })
+                .HasDatabaseName("IX_KnowledgeChunks_Tenant_Document");
+            entity.HasOne<KnowledgeDocument>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
         base.OnModelCreating(modelBuilder);
     }
 
@@ -160,6 +205,14 @@ public sealed class OpsPilotDbContext : DbContext
 
             if (entry.Entity is AuditEvent auditEvent && entry.State == EntityState.Added)
                 auditEvent.OccurredAtUtc = utcNow;
+            if (entry.Entity is KnowledgeDocument document)
+            {
+                if (entry.State == EntityState.Added)
+                    document.CreatedAtUtc = utcNow;
+                document.UpdatedAtUtc = utcNow;
+            }
+            if (entry.Entity is KnowledgeChunk chunk && entry.State == EntityState.Added)
+                chunk.CreatedAtUtc = utcNow;
             if (entry.Entity is OutboxMessage outbox)
             {
                 if (entry.State == EntityState.Added)

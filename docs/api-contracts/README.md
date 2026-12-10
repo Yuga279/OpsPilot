@@ -21,7 +21,8 @@ trusted .NET boundary; do not accept a model-generated tenant identity.
 2. **RAG:** indexing request carrying the document bytes and returning the
    chunk manifest, vector deletion, search request, ranked source result, and
    typed service error
-   ([ADR 0018](../adr/0018-document-storage-and-indexing.md)).
+   ([ADR 0018](../adr/0018-document-storage-and-indexing.md)). Defined in
+   [`knowledge-rag-v1.md`](./knowledge-rag-v1.md).
 3. **Investigation:** run start (`202 Accepted`; dispatching again resumes),
    simulated evidence reads, progress events with a per-task sequence number,
    cancellation returned in the event-callback response, the structured

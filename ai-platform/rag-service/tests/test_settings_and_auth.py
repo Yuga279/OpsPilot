@@ -23,6 +23,7 @@ def make_settings(**overrides: object) -> Settings:
         "pinecone_index_embedding_identity": "gemini/gemini-embedding-model/1024/v1",
         "agent_runtime_to_rag_token": SecretStr("agent-to-rag"),
         "dotnet_worker_to_rag_token": SecretStr("worker-to-rag"),
+        "dotnet_api_to_rag_token": SecretStr("api-to-rag"),
     }
     values.update(overrides)
     return Settings(**values)
@@ -42,6 +43,7 @@ def make_pinecone_client_factory(
             200,
             json={
                 "name": index_name,
+                "host": f"{index_name}-abc123.svc.pinecone.io",
                 "status": {"ready": ready},
                 "schema": {
                     "fields": {

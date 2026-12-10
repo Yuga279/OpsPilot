@@ -50,3 +50,14 @@ The RAG readiness check and non-destructive provisioner verify the configured
 index name, readiness, dense-vector dimension, and cosine metric. Automated
 tests cover a mismatched dimension; live account validation and the temporary
 upsert/delete round trip remain external acceptance checks.
+
+Phase 2 (2026-12-10): the RAG API uses the 2026-07 document data plane
+(`/namespaces/{namespace}/documents/upsert`, `/search`, `/delete`) with the
+vector in the `embedding` field and the tenant filter
+`{"tenant_id": {"$eq": …}}` on every search, and drops any match whose
+`tenant_id` differs from the namespace. Indexing and search re-check index
+compatibility and refuse with 409 on a mismatch. Wire formats are covered by
+`test_provider_clients.py`; the opt-in `test_live_providers.py` checks
+cross-tenant retrieval and the mismatch against the real index and has not
+been run yet. The identity cutover with two configured identities is not
+built.

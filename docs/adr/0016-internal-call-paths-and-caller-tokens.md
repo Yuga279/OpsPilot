@@ -57,3 +57,9 @@ progress and results back to .NET.
 Not yet implemented. Verified by the Phase 1.2 service-token tests, the
 internal-call tests in Phase 2 (API → RAG) and Phase 4 (Agent Runtime → API),
 and the Phase 6 internal-authentication suite.
+
+Phase 2 (2026-12-10): API → RAG search is implemented with
+`DOTNET_API_TO_RAG_TOKEN` (caller `dotnet-api`) and a 10-second timeout. The
+RAG API restricts each `/v1/` route to its callers and returns 403 to any
+other authenticated caller; `test_v1_api.py` covers every disallowed pair,
+and `RagClientTests` covers the headers .NET sends.

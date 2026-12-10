@@ -2,6 +2,9 @@ import './App.css'
 import * as React from 'react'
 import { env } from './config/env'
 import type { Incident, IncidentEvent, IncidentList, Me, Service } from './api/types'
+import { KnowledgePage } from './knowledge/KnowledgePage'
+import { DocumentDetailPage } from './knowledge/DocumentDetailPage'
+import { SearchPage } from './knowledge/SearchPage'
 
 const seededUsers = [
   { id: '10000000-0000-0000-0000-000000000001', label: 'Viewer' },
@@ -20,17 +23,22 @@ async function api<T>(path: string, init?: RequestInit): Promise<{ response: Res
   return { response, value }
 }
 
+function useHash() {
+  const [hash, setHash] = React.useState(window.location.hash)
+  React.useEffect(() => {
+    const onChange = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return hash
+}
+
 function App() {
+  const hash = useHash()
+  const route = hash || '#incidents'
   const [me, setMe] = React.useState<Me | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
-  const [route, setRoute] = React.useState(window.location.hash || '#incidents')
-
-  React.useEffect(() => {
-    const onHashChange = () => setRoute(window.location.hash || '#incidents')
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
-  }, [])
 
   React.useEffect(() => {
     fetch(`${env.apiBaseUrl}/api/me`, { credentials: 'include' })
@@ -61,7 +69,11 @@ function App() {
         <span className="environment">LOCAL MVP</span>
       </header>
       <nav className="navigation" aria-label="Primary">
-        <a href="#incidents">Incidents</a><a href="#knowledge">Knowledge</a><a href="#approvals">Approvals</a><a href="#audit">Audit</a>
+        <a href="#incidents">Incidents</a>
+        <a href="#knowledge">Knowledge</a>
+        <a href="#search">Search</a>
+        <a href="#approvals">Approvals</a>
+        <a href="#audit">Audit</a>
       </nav>
       {loading ? (
         <section className="content"><p role="status">Loading OpsPilot…</p></section>
@@ -77,6 +89,12 @@ function App() {
         </section>
       ) : route.startsWith('#incidents') ? (
         route === '#incidents/new' ? <IncidentCreate /> : route.startsWith('#incidents/') ? <IncidentDetail me={me} id={route.split('/')[1]} /> : <IncidentListScreen me={me} />
+      ) : hash === '#knowledge' ? (
+        <KnowledgePage role={me.role} />
+      ) : hash.startsWith('#knowledge/') ? (
+        <DocumentDetailPage id={hash.slice('#knowledge/'.length)} role={me.role} />
+      ) : hash === '#search' ? (
+        <SearchPage />
       ) : (
         <section className="welcome"><p className="eyebrow">INCIDENT INTELLIGENCE</p><h1>Operations, with context.</h1><div className="status-card"><span className="status-dot"/><div><strong>{me.displayName}</strong><p>{me.email} · Role {me.role}</p></div></div></section>
       )}

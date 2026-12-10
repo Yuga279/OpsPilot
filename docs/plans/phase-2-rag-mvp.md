@@ -158,15 +158,78 @@ The evaluation report shows measured results against the agreed thresholds.
 
 - [x] Decisions accepted and recorded as ADRs 0016–0020 and 0030.
 - [ ] Embedding identity recorded as an ADR 0004 follow-up.
-- [ ] Upload, list, detail, delete, and re-index work with tenant isolation
+- [x] Upload, list, detail, delete, and re-index work with tenant isolation
   and role checks.
-- [ ] Indexing retries transient failures and records terminal ones.
-- [ ] Search returns citations that resolve to `KnowledgeChunks` rows.
+- [x] Indexing retries transient failures and records terminal ones.
+- [x] Search returns citations that resolve to `KnowledgeChunks` rows.
 - [ ] The cross-tenant retrieval test passes against Pinecone.
-- [ ] A dimension mismatch is refused.
-- [ ] Knowledge UI complete.
+- [ ] A dimension mismatch is refused (against the real index).
+- [x] Knowledge UI complete.
 - [ ] Datasets committed; the evaluation report meets the thresholds or
   records the gaps.
+
+### Implementation status (2026-12-10)
+
+Built on branch `feature/phase-2-rag-mvp`; the contract is
+[`docs/api-contracts/knowledge-rag-v1.md`](../api-contracts/knowledge-rag-v1.md).
+The ticked items are verified by automated tests with fake providers:
+
+- .NET: HTTP-level API tests (roles, upload validation, duplicates,
+  metadata/outbox/audit in one save, tenant isolation on list, detail,
+  delete, re-index, and search, citation resolution, rate limiting), worker
+  handler tests (success, transient retry, final-attempt failure, terminal
+  failure, unexpected exceptions on the final attempt, stale-vector cleanup,
+  deletion), RAG client tests, and SQL Server
+  tests that apply the migrations twice and check the filtered unique index
+  and `rowversion` conflicts.
+- RAG API: parser and chunker tests with PDF fixtures (including encrypted
+  and malformed PDFs), contract tests for all four routes (callers, typed
+  errors, one vector per chunk after a retried call, cross-tenant search,
+  dimension mismatch), and Pinecone and embedding wire-format tests.
+- Frontend: unit tests for upload checks, duplicates, role-gated actions,
+  status polling, and search results.
+- Datasets: 9 runbooks, 4 past incidents, and 41 questions, validated by
+  tests. The offline evaluation run (hashing embedder, in-memory store)
+  exercises the whole pipeline with citation validity 1.0 and leakage 0; it
+  is not a retrieval-quality measurement.
+
+Still open, all blocked on Phase 1's live provider validation:
+
+- Choose and record the embedding identity (ADR 0004 follow-up).
+- Run `tests/test_live_providers.py` (`OPSPILOT_LIVE_RAG_TESTS=1`) for the
+  Pinecone cross-tenant and dimension-mismatch checks.
+- Run `evaluation/rag/run_rag_eval.py --mode live` and commit its report.
+- Walk through the acceptance gate end to end with all five apps running.
+
+Known limits: the identity cutover in ADR 0017 (search stays on the old
+index while re-indexing into the new one) needs the RAG API configured with
+two identities and is not built; re-index-all re-indexes into the RAG API's
+configured identity. A message dead-lettered by lease expiry (a worker crash
+on the final attempt) leaves its document `Pending`, `Indexing`, or
+`Deleting`; an Admin can re-index or delete it from those states.
+
+Review follow-ups not fixed in this phase:
+
+- A worker crash after the RAG API upserted vectors but before the chunk rows
+  were saved leaves vectors that a later delete cannot find (search never
+  shows them, because the API drops results without a stored row). A
+  per-document delete by metadata filter would close this.
+- The outbox claims 10 messages under one 5-minute lease and handles them in
+  order; with several worker instances a slow batch can be claimed twice.
+  The handlers are idempotent, so this only wastes attempts.
+- `/health/ready` on the RAG API is unauthenticated and reports configuration
+  detail (missing variable names, identity, index validation). The service
+  must stay on an internal network.
+- The Pinecone data-plane host comes from the describe response and is not
+  checked against an allowlist.
+- The offline evaluation's citation validity checks returned IDs against the
+  RAG API's own manifests, so it cannot fail; the API-level guarantee (only
+  stored chunks of `Indexed` documents are cited) is covered by the .NET API
+  tests instead.
+- The knowledge use cases (upload, search citation check, indexing) live in
+  the API controller and worker handlers, following the existing
+  `UsersController` pattern, rather than in `OpsPilot.Application` as the
+  project charters prefer.
 
 ## Exit artifacts
 

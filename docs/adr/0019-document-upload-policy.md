@@ -40,5 +40,12 @@ hashing, and document versions.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 2 upload validation tests and the
-Phase 6 upload security suite.
+Phase 2 (2026-12-10): the API checks extension, size, the PDF signature,
+an `/Encrypt` trailer entry, and strict UTF-8 without NUL bytes
+(`DocumentUploadPolicyTests`, `KnowledgeApiTests`). The RAG API repeats the
+checks and makes the definitive encrypted-PDF check with pypdf 6, with the
+page and extracted-text caps as configuration (`MAX_PDF_PAGES` 500,
+`MAX_EXTRACTED_CHARACTERS` 2,000,000). The duplicate rule is enforced by the
+filtered unique index `UX_KnowledgeDocuments_Tenant_Sha256_Active`
+(`KnowledgeSqlSchemaTests`). The Phase 6 upload security suite is still to
+come.

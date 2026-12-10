@@ -1,0 +1,151 @@
+import * as React from 'react'
+import { ApiError, listDocuments, reindexAll, uploadDocument, uploadErrorMessage, validateUpload } from './api'
+import { StatusBadge } from './StatusBadge'
+import { usePolling } from './usePolling'
+import { canUpload, documentStatuses, isAdmin, isInFlight } from './types'
+import type { KnowledgeDocumentPage, Role } from './types'
+
+function UploadForm({ onUploaded }: { onUploaded: () => void }) {
+  const [file, setFile] = React.useState<File | null>(null)
+  const [title, setTitle] = React.useState('')
+  const [source, setSource] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const [existingId, setExistingId] = React.useState<string | null>(null)
+  const [success, setSuccess] = React.useState<{ id: string, title: string } | null>(null)
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    setError(null)
+    setExistingId(null)
+    setSuccess(null)
+    if (!file) { setError('Choose a file to upload.'); return }
+    const problem = validateUpload(file)
+    if (problem) { setError(problem); return }
+    setBusy(true)
+    try {
+      const created = await uploadDocument(file, title, source)
+      setSuccess({ id: created.id, title: created.title })
+      setFile(null); setTitle(''); setSource('')
+      ;(event.target as HTMLFormElement).reset()
+      onUploaded()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setError('This file has already been uploaded.')
+        setExistingId(e.existingDocumentId)
+      } else {
+        setError(uploadErrorMessage(e))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="panel upload-form" onSubmit={e => void submit(e)} aria-label="Upload document">
+      <h2>Upload a document</h2>
+      <label>File (.md, .txt, .pdf, up to 10 MB)
+        <input type="file" accept=".md,.txt,.pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} />
+      </label>
+      <label>Title (optional)
+        <input type="text" maxLength={300} value={title} onChange={e => setTitle(e.target.value)} />
+      </label>
+      <label>Source (optional)
+        <input type="text" maxLength={200} value={source} onChange={e => setSource(e.target.value)} />
+      </label>
+      <button type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button>
+      {error && (
+        <p role="alert" className="form-error">
+          {error}{existingId && <> <a href={`#knowledge/${existingId}`}>View existing document</a></>}
+        </p>
+      )}
+      {success && (
+        <p role="status" className="form-success">
+          Uploaded “{success.title}”. <a href={`#knowledge/${success.id}`}>View document</a>
+        </p>
+      )}
+    </form>
+  )
+}
+
+export function KnowledgePage({ role }: { role: Role }) {
+  const [status, setStatus] = React.useState('')
+  const [page, setPage] = React.useState(1)
+  const [data, setData] = React.useState<KnowledgeDocumentPage | null>(null)
+  const [error, setError] = React.useState<string | null>(null)
+  const [notice, setNotice] = React.useState<string | null>(null)
+
+  const load = React.useCallback(() => {
+    listDocuments(status, page, 25)
+      .then(value => { setData(value); setError(null) })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Unable to load documents.'))
+  }, [status, page])
+
+  React.useEffect(() => { load() }, [load])
+  usePolling(data?.items.some(d => isInFlight(d.status)) ?? false, load)
+
+  async function onReindexAll() {
+    setNotice(null)
+    try {
+      const result = await reindexAll()
+      setNotice(`Queued ${result.queued} document(s) for re-indexing.`)
+      load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Re-index all failed.')
+    }
+  }
+
+  const totalPages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+
+  return (
+    <section className="page" aria-labelledby="knowledge-title">
+      <h1 id="knowledge-title">Knowledge</h1>
+      {canUpload(role) && <UploadForm onUploaded={() => { setPage(1); load() }} />}
+
+      <div className="toolbar">
+        <label>Status
+          <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
+            <option value="">All</option>
+            {documentStatuses.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+        {isAdmin(role) && <button type="button" onClick={() => void onReindexAll()}>Re-index all</button>}
+      </div>
+
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert" className="form-error">{error}</p>}
+      {!data && !error && <p role="status">Loading documents…</p>}
+      {data && data.items.length === 0 && <p role="status">No documents found.</p>}
+      {data && data.items.length > 0 && (
+        <table className="doc-table">
+          <thead>
+            <tr><th>Title</th><th>File</th><th>Status</th><th>Chunks</th><th>Updated</th></tr>
+          </thead>
+          <tbody>
+            {data.items.map(d => (
+              <tr key={d.id}>
+                <td><a href={`#knowledge/${d.id}`}>{d.title}</a></td>
+                <td>{d.fileName}</td>
+                <td>
+                  <StatusBadge status={d.status} />
+                  {d.status === 'Failed' && (
+                    <div className="failure">{d.failureCode}{d.failureMessage ? `: ${d.failureMessage}` : ''}</div>
+                  )}
+                </td>
+                <td>{d.chunkCount}</td>
+                <td>{new Date(d.updatedAtUtc).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data && (
+        <div className="pager">
+          <button type="button" disabled={data.page <= 1} onClick={() => setPage(data.page - 1)}>Previous</button>
+          <span>Page {data.page} of {totalPages} ({data.totalCount} documents)</span>
+          <button type="button" disabled={data.page >= totalPages} onClick={() => setPage(data.page + 1)}>Next</button>
+        </div>
+      )}
+    </section>
+  )
+}

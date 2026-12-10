@@ -46,6 +46,17 @@
     },
     "/api/incidents/{id}/events": {
       "get": { "responses": { "200": { "description": "Paged incident event history" }, "404": { "description": "Missing or cross-tenant incident" } } }
-    }
+    },
+    "/api/knowledge/documents": {
+      "post": { "summary": "Upload (Engineer); multipart/form-data with file, title?, source?", "responses": { "201": { "description": "KnowledgeDocument, status Pending" }, "400": { "description": "Missing file or invalid field" }, "403": { "description": "Forbidden" }, "409": { "description": "Duplicate; extension existingDocumentId" }, "413": { "description": "Over 10 MB" }, "415": { "description": "Unsupported type or invalid content" }, "422": { "description": "Encrypted PDF" }, "429": { "description": "Per-tenant upload rate limit" } } },
+      "get": { "summary": "List (Viewer); query status, page, pageSize (1-100)", "responses": { "200": { "description": "KnowledgeDocumentPage" }, "400": { "description": "Invalid status or paging" } } }
+    },
+    "/api/knowledge/documents/{id}": {
+      "get": { "summary": "Detail (Viewer)", "responses": { "200": { "description": "KnowledgeDocument" }, "404": { "description": "Missing or cross-tenant document" } } },
+      "delete": { "summary": "Delete (Admin); the worker removes its vectors", "responses": { "202": { "description": "KnowledgeDocument, status Deleting" }, "403": { "description": "Forbidden" }, "404": { "description": "Missing or cross-tenant document" }, "409": { "description": "Concurrent change; reload and retry" } } }
+    },
+    "/api/knowledge/documents/{id}/reindex": { "post": { "summary": "Re-index one document (Admin)", "responses": { "202": { "description": "KnowledgeDocument, status Pending" }, "403": { "description": "Forbidden" }, "404": { "description": "Missing or cross-tenant document" }, "409": { "description": "Only Pending, Indexing, Indexed, or Failed documents" } } } },
+    "/api/knowledge/reindex": { "post": { "summary": "Re-index every Indexed and Failed document (Admin)", "responses": { "202": { "description": "{ queued }" }, "403": { "description": "Forbidden" } } } },
+    "/api/knowledge/search": { "post": { "summary": "Search (Viewer); body query (1-2000), topK (1-20), documentIds?", "responses": { "200": { "description": "KnowledgeSearchResponse; every result resolves to a stored chunk" }, "400": { "description": "Invalid query" }, "429": { "description": "Per-user rate limit" }, "503": { "description": "RAG API unavailable" }, "504": { "description": "RAG API timed out (10 s)" } } }     }
   }
 }
