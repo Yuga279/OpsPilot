@@ -61,3 +61,21 @@ ADR 0006 ends the graph at a proposal, so a run never waits for a human.
 Not yet implemented. Verified by the Phase 4 graph tests (limits, timeouts,
 cancellation, resume after restart) and the .NET integration tests (events
 stored once, SSE replay, watchdog).
+
+Phase 4 (2026-12-10): implemented and covered by the graph and .NET
+integration tests named above. Live checks against the running stack:
+
+- Cancellation requested during RETRIEVE_KNOWLEDGE stopped the run at the
+  next node boundary; the task ended `Cancelled` and the incident returned to
+  Triaging.
+- Stopping the Agent Runtime mid-run: the watchdog requeued the task after
+  2 minutes of silence, and attempt 2 resumed from the SQLite checkpoint at
+  the interrupted node and succeeded.
+- The first end-to-end run exposed a dispatch race (the first event callback
+  arrived before the worker saved `Dispatched`, so it got 409). The worker
+  now saves `Dispatched` before calling the runtime.
+- Additions made during review: a dispatch with a higher `attempt` cancels a
+  stale in-process run; the checkpoint is deleted once .NET acknowledges the
+  result, with a tombstone so a later dispatch answers `completed`; RAG
+  queries emit one event each and are capped at 15 s so no node stays silent
+  near the 2-minute watchdog limit; SSE streams are capped per user.

@@ -1,0 +1,193 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpsPilot API Internal Routes (called by the Agent Runtime)",
+    "version": "1.0.0",
+    "description": "Authentication: X-Service-Name agent-runtime plus Authorization Bearer token (AGENT_RUNTIME_TO_API_TOKEN); cookie users cannot reach these routes. The tenant is the trusted X-Tenant-Id header; the task, its incident and its tenant are always read from the stored task, so a task of another tenant looks absent (404 task_not_found) and no body field or model output can choose a tenant. Every request needs X-Tenant-Id, X-Correlation-Id, X-Request-Id and, on POST, Idempotency-Key (400 missing_context otherwise); traceparent is propagated when sent. Bodies and responses are snake_case JSON. Errors use { error: { code, message } }. 409 task_not_active means the task is not Dispatched or Running: stop the run, do not retry. 409 concurrency_conflict means the task row changed while saving: retry the same request. All routes are idempotent and safe to retry; cancellation is signalled to the runtime through cancellation_requested in the events response."
+  },
+  "paths": {
+    "/internal/v1/simulation/evidence": {
+      "post": {
+        "summary": "Read simulated evidence for the task in X-Task-Id. Read-only, never changes simulation state. Idempotent: the same task, operation, service, window and query return the same evidence row and evidence_id.",
+        "parameters": [
+          { "$ref": "#/components/parameters/ServiceName" },
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          { "$ref": "#/components/parameters/Traceparent" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "name": "X-Task-Id", "in": "header", "required": true, "description": "Investigation task the evidence belongs to", "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EvidenceRequest" } } } },
+        "responses": {
+          "200": { "description": "Evidence (stored row)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EvidenceResult" } } } },
+          "400": { "description": "missing_context, invalid_request, unknown_operation, invalid_window or invalid_query", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "Missing or invalid service token, or unknown X-Service-Name" },
+          "404": { "description": "task_not_found (missing or other tenant) or service_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "task_not_active: stop the run", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/internal/v1/tasks/{id}/events": {
+      "post": {
+        "summary": "Append a progress event. Idempotent by sequence: a repeated sequence returns stored false and still refreshes the task heartbeat. The first event moves the task from Dispatched to Running; StepStarted sets the current step. The payload must not contain prompts, model input or credentials (such keys are dropped).",
+        "parameters": [
+          { "$ref": "#/components/parameters/TaskId" },
+          { "$ref": "#/components/parameters/ServiceName" },
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          { "$ref": "#/components/parameters/Traceparent" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventRequest" } } } },
+        "responses": {
+          "200": { "description": "Event stored or already stored", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventResponse" } } } },
+          "400": { "description": "missing_context or invalid_event (sequence, type, step or payload over 16 KB)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "Missing or invalid service token, or unknown X-Service-Name" },
+          "404": { "description": "task_not_found (missing or other tenant)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "task_not_active (stop the run) or concurrency_conflict (retry the same request)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/internal/v1/tasks/{id}/result": {
+      "post": {
+        "summary": "Post the final outcome. Idempotent: a result for an already finished task changes nothing and returns that task's status. .NET validates the result (evidence IDs, citations, services, action allowlist) and may store Unverified hypotheses or fail the task with result_rejected.",
+        "parameters": [
+          { "$ref": "#/components/parameters/TaskId" },
+          { "$ref": "#/components/parameters/ServiceName" },
+          { "$ref": "#/components/parameters/CorrelationId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/TenantId" },
+          { "$ref": "#/components/parameters/Traceparent" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultRequest" } } } },
+        "responses": {
+          "200": { "description": "Resulting task status", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResultResponse" } } } },
+          "400": { "description": "missing_context or invalid_result (outcome must be Succeeded, Failed or Cancelled)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "Missing or invalid service token, or unknown X-Service-Name" },
+          "404": { "description": "task_not_found (missing or other tenant)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "task_not_active (stop the run) or concurrency_conflict (retry the same request)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "ServiceName": { "name": "X-Service-Name", "in": "header", "required": true, "description": "Caller: agent-runtime", "schema": { "type": "string", "enum": ["agent-runtime"] } },
+      "CorrelationId": { "name": "X-Correlation-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+      "RequestId": { "name": "X-Request-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+      "TenantId": { "name": "X-Tenant-Id", "in": "header", "required": true, "description": "Trusted tenant of the task; the task must belong to it", "schema": { "type": "string", "format": "uuid" } },
+      "Traceparent": { "name": "traceparent", "in": "header", "required": false, "description": "W3C trace context, propagated when sent", "schema": { "type": "string" } },
+      "IdempotencyKey": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } },
+      "TaskId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+    },
+    "securitySchemes": {
+      "serviceToken": { "type": "http", "scheme": "bearer", "description": "AGENT_RUNTIME_TO_API_TOKEN, with X-Service-Name agent-runtime. Refused with 401 when not configured." }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } }
+      },
+      "EvidenceRequest": {
+        "type": "object",
+        "required": ["service", "operation"],
+        "properties": {
+          "service": { "type": "string", "description": "Service key from the incident's tenant catalogue" },
+          "operation": { "type": "string", "enum": ["Health", "Latency", "ErrorRate", "DbPool", "Deployments", "Logs"] },
+          "window_minutes": { "type": ["integer", "null"], "minimum": 5, "maximum": 240, "default": 60 },
+          "query": { "type": ["string", "null"], "maxLength": 200, "description": "Logs only; case-insensitive substring" }
+        }
+      },
+      "EvidenceResult": {
+        "type": "object",
+        "properties": {
+          "evidence_id": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string" },
+          "service": { "type": ["string", "null"] },
+          "window_start_utc": { "type": ["string", "null"], "format": "date-time" },
+          "window_end_utc": { "type": ["string", "null"], "format": "date-time" },
+          "captured_at_utc": { "type": "string", "format": "date-time" },
+          "summary": { "type": "string" },
+          "result": { "type": "object", "additionalProperties": true, "description": "Operation-specific" }
+        }
+      },
+      "EventRequest": {
+        "type": "object",
+        "required": ["sequence", "type"],
+        "properties": {
+          "sequence": { "type": "integer", "minimum": 1 },
+          "type": { "type": "string", "enum": ["StepStarted", "StepCompleted", "StepFailed", "EvidenceCollected", "KnowledgeRetrieved", "ModelFallback", "OutputRejected", "CancellationObserved"] },
+          "step": { "type": ["string", "null"], "enum": ["TRIAGE", "COLLECT_EVIDENCE", "RETRIEVE_KNOWLEDGE", "GENERATE_HYPOTHESES", "PROPOSE_REMEDIATION", null] },
+          "occurred_at_utc": { "type": ["string", "null"], "format": "date-time" },
+          "payload": { "type": ["object", "null"], "additionalProperties": true, "description": "At most 16 KB; no prompts, model input or credentials" }
+        }
+      },
+      "EventResponse": {
+        "type": "object",
+        "properties": {
+          "stored": { "type": "boolean", "description": "False for a sequence already stored" },
+          "cancellation_requested": { "type": "boolean", "description": "True when a user asked to cancel; the runtime should stop and post a Cancelled result" }
+        }
+      },
+      "ResultRequest": {
+        "type": "object",
+        "required": ["outcome"],
+        "properties": {
+          "outcome": { "type": "string", "enum": ["Succeeded", "Failed", "Cancelled"] },
+          "error_code": { "type": ["string", "null"], "enum": ["agent_unreachable", "agent_rejected", "model_unavailable", "invalid_model_output", "limit_exceeded", "deadline_exceeded", "evidence_unavailable", "knowledge_unavailable", "result_rejected", "watchdog_timeout", "internal_error", null], "description": "Failed only; an unknown code is stored as internal_error" },
+          "error_message": { "type": ["string", "null"] },
+          "triage": { "oneOf": [ { "$ref": "#/components/schemas/Triage" }, { "type": "null" } ] },
+          "hypotheses": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/Hypothesis" } },
+          "proposal": { "oneOf": [ { "$ref": "#/components/schemas/Proposal" }, { "type": "null" } ], "description": "Null when the runtime dropped it; see proposal_rejected" },
+          "proposal_rejected": { "type": "boolean", "default": false, "description": "True when the runtime itself dropped the proposal" },
+          "proposal_rejection_reason": { "type": ["string", "null"], "description": "Short reason, no model text" },
+          "model_usage": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/ModelUsage" } }
+        }
+      },
+      "Triage": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string" },
+          "suspected_services": { "type": "array", "items": { "type": "string" } },
+          "severity_assessment": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      },
+      "Hypothesis": {
+        "type": "object",
+        "properties": {
+          "rank": { "type": "integer" },
+          "title": { "type": "string" },
+          "statement": { "type": "string" },
+          "confidence": { "type": "number" },
+          "supporting_evidence_ids": { "type": "array", "items": { "type": "string" }, "description": "Evidence IDs returned by the evidence route; empty stores the hypothesis Unverified" },
+          "cited_chunk_ids": { "type": "array", "items": { "type": "string" }, "description": "Knowledge chunk IDs, verified against stored chunks" }
+        }
+      },
+      "Proposal": {
+        "type": "object",
+        "description": "Advisory only; action_type must be on the allowlist",
+        "properties": {
+          "action_type": { "type": "string", "enum": ["RestartService", "ScaleDeployment", "RollbackDeployment"] },
+          "target_service": { "type": "string" },
+          "environment": { "type": "string" },
+          "parameters": { "type": "object", "additionalProperties": true },
+          "rationale": { "type": "string" },
+          "addresses_hypothesis_rank": { "type": "integer" }
+        }
+      },
+      "ModelUsage": {
+        "type": "object",
+        "properties": { "step": { "type": "string" }, "provider": { "type": "string" }, "model": { "type": "string" }, "fallback": { "type": "boolean" } }
+      },
+      "ResultResponse": {
+        "type": "object",
+        "properties": { "status": { "type": "string", "enum": ["Succeeded", "Failed", "Cancelled", "TimedOut"] } }
+      }
+    }
+  },
+  "security": [ { "serviceToken": [] } ]
+}

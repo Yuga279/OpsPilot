@@ -45,3 +45,11 @@ be supported by real evidence and real retrieved passages.
 
 Not yet implemented. Verified by the Phase 4 tests for invented IDs and
 unknown action types, and by the prompt-injection tests.
+
+Phase 4 (2026-12-10): implemented in both the Agent Runtime and .NET and
+covered by those tests. In live runs the runtime removed invented or altered
+evidence IDs (`OutputRejected` events), and in the 5-run scenario evaluation
+every cited evidence ID resolved to evidence issued for its task; one
+hypothesis left without evidence was stored `Unverified`. Proposal rejections
+carry fixed reason texts, never model text, and the retry correction sent to
+the model carries only field location, type and message.

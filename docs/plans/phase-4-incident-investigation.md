@@ -14,6 +14,23 @@ structured, evidence-backed hypotheses and a typed remediation proposal.
   recorded.
 - The decisions below are recorded as accepted ADRs (2026-12-10).
 
+Entry status (2026-12-10):
+
+- Phase 3 is accepted. Phase 2 is accepted except its end-to-end UI
+  walkthrough; the live Pinecone tests and the live RAG evaluation passed.
+- OpenRouter `openai/gpt-4o-mini` returns schema-constrained output with both
+  `json_schema` and `function_calling` (about 1–2 s per call). The live check
+  found a defect in the Phase 1 model provider: `langchain-openrouter` takes
+  `timeout` in milliseconds, so `LLM_TIMEOUT_SECONDS=30` became 30 ms, and
+  with `max_retries=0` the `openrouter` SDK fell back to its default
+  retry-with-backoff for up to an hour, so calls never returned and the
+  fallback never ran. Phase 4 passes the timeout in milliseconds and a
+  no-retry SDK client.
+- Gemini fallback `gemini-3.1-flash-lite` returned `503 UNAVAILABLE` (high
+  demand) on every attempt on 2026-12-10, so its structured output is not yet
+  confirmed. Rate limits for both providers are not yet recorded.
+- Build contract: [`docs/api-contracts/investigation-v1.md`](../api-contracts/investigation-v1.md).
+
 ## Decisions
 
 The workflow boundary is already decided: the graph ends at a typed proposal
@@ -177,13 +194,49 @@ stops the run at the next step, and restarting the Agent Runtime mid-run ends
 in a resumed run or a `TimedOut` task, never a stuck one.
 
 - [x] Decisions accepted and recorded as ADRs 0016, 0023, and 0024.
-- [ ] Simulation module, scenario data, and evidence endpoints complete.
-- [ ] Model provider keeps structured output across fallback.
-- [ ] Graph run with checkpoint, resume, limits, and cancellation.
-- [ ] Callbacks, watchdog, and SSE delivery complete.
-- [ ] Output validation removes invented IDs and rejects unknown actions.
-- [ ] Investigation UI complete.
-- [ ] Scenario evaluation recorded with actual results.
+- [x] Simulation module, scenario data, and evidence endpoints complete.
+- [ ] Model provider keeps structured output across fallback. The same schema
+  and method are bound to both providers and unit-tested; the live Gemini
+  check is still blocked by `503 UNAVAILABLE` (high demand) on 2026-12-10.
+- [x] Graph run with checkpoint, resume, limits, and cancellation.
+- [x] Callbacks, watchdog, and SSE delivery complete.
+- [x] Output validation removes invented IDs and rejects unknown actions.
+- [ ] Investigation UI complete. Built and tested (lint, 55 Vitest tests,
+  build); the browser walkthrough from the acceptance gate is still to do.
+- [x] Scenario evaluation recorded with actual results.
+
+Acceptance status (2026-12-10), measured on the feature worktree with a
+separate `OpsPilot_Phase4` database:
+
+- Test suites: .NET 248 passed and 12 SQL Server tests skipped (260 of 260
+  with `OPSPILOT_TEST_SQL_CONNECTION`); Agent Runtime 67 passed and 2 opt-in
+  live tests skipped; frontend lint clean, 55 tests passed, build OK.
+- Scenario evaluation: the first live run scored 3 of 5
+  ([attempt 1](../../ai-platform/evaluation/reports/investigation-2026-12-10-live-attempt1.md)).
+  Two runs failed at RETRIEVE_KNOWLEDGE because `openai/gpt-4o-mini` with
+  `json_schema` often wrapped its answer in a copy of the schema (7 of 8
+  direct calls failed to parse); strict `json_schema` is refused by the
+  provider. Structured output now uses tool calling (`function_calling`,
+  6 of 6 in the direct check). The re-run scored
+  [5 of 5 with valid evidence in every run](../../ai-platform/evaluation/reports/investigation-2026-12-10-live.md):
+  top hypothesis "Database connection pool exhaustion", 3–5 runbook citations,
+  proposal `RollbackDeployment payment-api` to 2.3.1, 27–48 s per run.
+- Cancellation: requested during RETRIEVE_KNOWLEDGE; the step finished, the
+  run stopped at the GENERATE_HYPOTHESES boundary (`CancellationObserved`),
+  the task ended `Cancelled` in 10 s with no hypotheses, and the incident
+  returned to Triaging.
+- Agent Runtime restart mid-run (stopped during RETRIEVE_KNOWLEDGE): after
+  2 minutes of silence the watchdog requeued the task, the worker dispatched
+  attempt 2, and the runtime resumed at RETRIEVE_KNOWLEDGE from the SQLite
+  checkpoint without repeating triage or evidence, ending `Succeeded`.
+- An incident with no description and no service investigated successfully.
+- The dispatch race found in the first end-to-end run (the runtime's first
+  event arrived before the worker had saved `Dispatched`) is fixed: the
+  worker saves `Dispatched` before calling the runtime.
+- Observed and bounded: triage sometimes suspects all four services, and the
+  one extra evidence loop collects the full plan again.
+- Still open: the UI walkthrough, the live Gemini fallback check, and
+  provider rate limits.
 
 ## Exit artifacts
 

@@ -23,3 +23,22 @@ Do not hide authentication, invalid-request, safety, or schema failures.
 - Provider switches are logged without prompts, credentials, or model output.
 - Tool execution remains allowlisted and deterministic; this decision does not
   authorize arbitrary tools or external remediation.
+
+## Validation
+
+Phase 4 (2026-12-10):
+
+- The provider binds the same schema and method to both models before
+  wrapping them; unit tests cover structured output through primary and
+  fallback, and fallback only on transient errors.
+- A Phase 1 defect was fixed: `langchain-openrouter` takes `timeout` in
+  milliseconds, and with `max_retries=0` the SDK applied its default retry
+  backoff for up to an hour. The provider now passes milliseconds and a
+  no-retry SDK client.
+- Method: with `json_schema`, OpenRouter `openai/gpt-4o-mini` often
+  wrapped its answer in a copy of the schema, and strict `json_schema` is
+  refused by the provider. Structured output therefore uses tool calling
+  (`function_calling`) for both models.
+- Live: the OpenRouter primary passes. The Gemini fallback
+  (`gemini-3.1-flash-lite`) returned `503 UNAVAILABLE` (high demand) on every
+  attempt on 2026-12-10, so its live structured output is not yet confirmed.

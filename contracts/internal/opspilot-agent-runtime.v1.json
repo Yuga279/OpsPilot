@@ -13,6 +13,79 @@
         ],
         "responses": { "200": { "description": "Context echo" }, "400": { "description": "Missing context" }, "401": { "description": "Invalid service token" } }
       }
+    },
+    "/v1/investigations": {
+      "post": {
+        "summary": "Start or resume an investigation run (caller dotnet-worker only). Authentication: X-Service-Name dotnet-worker plus Authorization Bearer token. Idempotent by task_id; the tenant comes from X-Tenant-Id, never from the body or the model. The run is asynchronous: events and the final result are posted back to the .NET internal API. The worker call times out client-side and retries transport errors, 408, 429 and 5xx with the same Idempotency-Key; a run is cancelled by the cancellation_requested flag returned by the event callback, not by this route.",
+        "parameters": [
+          { "name": "X-Service-Name", "in": "header", "required": true, "description": "Caller: dotnet-worker", "schema": { "type": "string", "enum": ["dotnet-worker"] } },
+          { "name": "X-Correlation-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Request-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Tenant-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "traceparent", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvestigationRequest" } } } },
+        "responses": {
+          "202": { "description": "accepted (new or resumed from a stored checkpoint), running (already in this process) or completed (finished checkpoint; the stored result callback is re-posted)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvestigationAccepted" } } } },
+          "400": { "description": "Missing context headers (missing_headers) or invalid body (invalid_fields)" },
+          "401": { "description": "Missing or invalid service token" },
+          "403": { "description": "Caller may not use this route" },
+          "409": { "description": "The task belongs to a different tenant" },
+          "503": { "description": "Runtime or model provider not configured (missing_configuration lists setting names only)" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "InvestigationRequest": {
+        "type": "object",
+        "required": ["task_id", "deadline_utc", "incident", "services"],
+        "properties": {
+          "task_id": { "type": "string", "format": "uuid" },
+          "attempt": { "type": "integer", "minimum": 1, "default": 1 },
+          "next_sequence": { "type": "integer", "minimum": 1, "default": 1, "description": "First event sequence the runtime may use" },
+          "deadline_utc": { "type": "string", "format": "date-time" },
+          "incident": { "$ref": "#/components/schemas/IncidentSnapshot" },
+          "services": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/components/schemas/ServiceRef" } },
+          "limits": { "$ref": "#/components/schemas/Limits" }
+        }
+      },
+      "IncidentSnapshot": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "number": { "type": ["string", "null"] },
+          "title": { "type": "string", "maxLength": 500 },
+          "description": { "type": ["string", "null"], "maxLength": 20000 },
+          "severity": { "type": ["string", "null"] },
+          "environment": { "type": ["string", "null"] },
+          "service_key": { "type": ["string", "null"] },
+          "created_at_utc": { "type": ["string", "null"] }
+        }
+      },
+      "ServiceRef": {
+        "type": "object",
+        "required": ["key"],
+        "properties": { "key": { "type": "string", "minLength": 1, "maxLength": 100 }, "name": { "type": "string", "maxLength": 200, "default": "" } }
+      },
+      "Limits": {
+        "type": "object",
+        "properties": {
+          "recursion_limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 25 },
+          "max_evidence_loops": { "type": "integer", "minimum": 0, "maximum": 10, "default": 1 },
+          "llm_node_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 600, "default": 60 },
+          "evidence_call_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 120, "default": 10 },
+          "max_llm_calls": { "type": "integer", "minimum": 1, "maximum": 100, "default": 8 }
+        }
+      },
+      "InvestigationAccepted": {
+        "type": "object",
+        "required": ["task_id", "state"],
+        "properties": { "task_id": { "type": "string" }, "state": { "type": "string", "enum": ["accepted", "running", "completed"] } }
+      }
     }
   }
 }

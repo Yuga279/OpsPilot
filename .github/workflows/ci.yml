@@ -27,6 +27,7 @@ jobs:
           Get-Content contracts/public/opspilot-api.v1.json | ConvertFrom-Json | Out-Null
           Get-Content contracts/internal/opspilot-rag.v1.json | ConvertFrom-Json | Out-Null
           Get-Content contracts/internal/opspilot-agent-runtime.v1.json | ConvertFrom-Json | Out-Null
+          Get-Content contracts/internal/opspilot-api-internal.v1.json | ConvertFrom-Json | Out-Null
 
   outbox-integration:
     runs-on: ubuntu-latest

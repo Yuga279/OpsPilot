@@ -1,12 +1,15 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using OpsPilot.Application.Investigations;
 using OpsPilot.Application.Knowledge;
 using OpsPilot.Infrastructure;
 using OpsPilot.Infrastructure.Knowledge;
 using OpsPilot.Infrastructure.Persistence;
+using OpsPilot.Integrations.AgentRuntime;
 using OpsPilot.Integrations.Rag;
 using OpsPilot.Worker;
+using OpsPilot.Worker.Investigations;
 using OpsPilot.Worker.Knowledge;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -49,6 +52,23 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddScoped<IOutboxMessageHandler, IndexDocumentHandler>();
     builder.Services.AddScoped<IOutboxMessageHandler, ReindexDocumentHandler>();
     builder.Services.AddScoped<IOutboxMessageHandler, DeleteDocumentVectorsHandler>();
+
+    // Investigations (Phase 4): dispatch to the Agent Runtime and watch for stuck tasks (ADR 0023).
+    builder.Services.AddSingleton(new AgentRuntimeClientOptions
+    {
+        BaseUrl = builder.Configuration["Integrations:AgentRuntimeBaseUrl"] ?? builder.Configuration["AGENT_RUNTIME_URL"],
+        Token = builder.Configuration["ServiceTokens:DotNetWorkerToAgent"] ?? builder.Configuration["DOTNET_WORKER_TO_AGENT_TOKEN"],
+        ServiceName = "dotnet-worker",
+    });
+    var agentTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Integrations:AgentRuntimeTimeoutSeconds", 30));
+    builder.Services.AddHttpClient<IAgentRuntimeClient, AgentRuntimeClient>(client => client.Timeout = agentTimeout);
+    builder.Services.AddScoped<IOutboxMessageHandler, StartInvestigationHandler>();
+    builder.Services.AddSingleton(new InvestigationWatchdogOptions
+    {
+        Silence = TimeSpan.FromSeconds(builder.Configuration.GetValue("Investigations:WatchdogSilenceSeconds", 120)),
+        Interval = TimeSpan.FromSeconds(builder.Configuration.GetValue("Investigations:WatchdogIntervalSeconds", 15)),
+    });
+    builder.Services.AddHostedService<InvestigationWatchdog>();
 }
 builder.Services.AddHealthChecks()
     .AddCheck(

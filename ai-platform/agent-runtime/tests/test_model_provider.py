@@ -6,7 +6,7 @@ from langchain_core.runnables import RunnableLambda
 from openrouter.errors import NoResponseError, OpenRouterError
 from pydantic import SecretStr
 
-from opspilot_agent.model_provider import create_chat_model
+from opspilot_agent.model_provider import ModelUsage, create_chat_model
 from opspilot_agent.settings import Settings
 
 
@@ -177,6 +177,70 @@ class ModelProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bound.invoke("request"), "tool-bound fallback")
         primary.bind_tools.assert_called_once_with(tools, tool_choice="auto")
         fallback.bind_tools.assert_called_once_with(tools, tool_choice="auto")
+
+    def test_openrouter_sdk_client_has_no_retries_and_a_millisecond_timeout(self) -> None:
+        """Regression: langchain-openrouter reads `timeout` as milliseconds and, with
+        max_retries=0, leaves the SDK's hour-long default retry in place."""
+        with patch("opspilot_agent.model_provider.ChatGoogleGenerativeAI", return_value=Mock()):
+            model = create_chat_model(self.create_settings())
+
+        primary = model._primary
+        sdk = primary.client
+        self.assertEqual(primary.request_timeout, 30_000)  # milliseconds, not seconds
+        self.assertEqual(primary.max_retries, 0)
+        self.assertEqual(sdk.sdk_configuration.timeout_ms, 30_000)
+        retry = sdk.sdk_configuration.retry_config
+        self.assertIsNotNone(retry)
+        self.assertEqual(retry.strategy, "none")
+        self.assertFalse(retry.retry_connection_errors)
+
+    async def test_tracked_call_reports_the_model_that_answered(self) -> None:
+        primary = Mock()
+        fallback = Mock()
+        primary.with_structured_output.return_value = RunnableLambda(lambda _: "primary answer")
+        fallback.with_structured_output.return_value = RunnableLambda(lambda _: "fallback answer")
+        with (
+            patch("opspilot_agent.model_provider.ChatOpenRouter", return_value=primary),
+            patch("opspilot_agent.model_provider.ChatGoogleGenerativeAI", return_value=fallback),
+        ):
+            model = create_chat_model(self.create_settings())
+        structured = model.with_structured_output({"type": "object"}, method="json_schema")
+        result, usage = await structured.ainvoke_tracked("request")
+        self.assertEqual(result, "primary answer")
+        self.assertEqual(usage, ModelUsage("openrouter", "openrouter-test-model"))
+
+        primary.with_structured_output.return_value = RunnableLambda(
+            lambda _: (_ for _ in ()).throw(self.create_transient_error())
+        )
+        structured = model.with_structured_output({"type": "object"}, method="json_schema")
+        result, usage = await structured.ainvoke_tracked("request")
+        self.assertEqual(result, "fallback answer")
+        self.assertEqual(
+            usage,
+            ModelUsage("gemini", "gemini-test-model", fallback=True, primary_error="ConnectError"),
+        )
+
+    async def test_a_failing_fallback_raises_instead_of_hanging(self) -> None:
+        primary = RunnableLambda(lambda _: (_ for _ in ()).throw(self.create_transient_error()))
+        fallback = RunnableLambda(lambda _: (_ for _ in ()).throw(RuntimeError("503 UNAVAILABLE")))
+        with (
+            patch("opspilot_agent.model_provider.ChatOpenRouter", return_value=primary),
+            patch("opspilot_agent.model_provider.ChatGoogleGenerativeAI", return_value=fallback),
+        ):
+            model = create_chat_model(self.create_settings())
+        with self.assertRaisesRegex(RuntimeError, "UNAVAILABLE"):
+            await model.ainvoke_tracked("request")
+
+    async def test_non_transient_errors_are_not_tracked_as_fallback(self) -> None:
+        primary = RunnableLambda(lambda _: (_ for _ in ()).throw(ValueError("bad schema")))
+        fallback = RunnableLambda(lambda _: "must not run")
+        with (
+            patch("opspilot_agent.model_provider.ChatOpenRouter", return_value=primary),
+            patch("opspilot_agent.model_provider.ChatGoogleGenerativeAI", return_value=fallback),
+        ):
+            model = create_chat_model(self.create_settings())
+        with self.assertRaises(ValueError):
+            await model.ainvoke_tracked("request")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using OpsPilot.Domain.Audit;
+using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Knowledge;
+using OpsPilot.Domain.Simulation;
 using OpsPilot.Domain.Messaging;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Domain.Incidents;
@@ -29,6 +31,11 @@ public sealed class OpsPilotDbContext : DbContext
     public DbSet<TenantIncidentCounter> TenantIncidentCounters => Set<TenantIncidentCounter>();
     public DbSet<KnowledgeDocument> KnowledgeDocuments => Set<KnowledgeDocument>();
     public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
+    public DbSet<InvestigationTask> InvestigationTasks => Set<InvestigationTask>();
+    public DbSet<InvestigationEvent> InvestigationEvents => Set<InvestigationEvent>();
+    public DbSet<IncidentEvidence> IncidentEvidenceItems => Set<IncidentEvidence>();
+    public DbSet<RootCauseHypothesis> RootCauseHypotheses => Set<RootCauseHypothesis>();
+    public DbSet<ServiceState> ServiceStates => Set<ServiceState>();
 
     /// <summary>The tenant this context is scoped to, or null when it fails closed.</summary>
     public Guid? TenantId => _tenantId;
@@ -171,6 +178,96 @@ public sealed class OpsPilotDbContext : DbContext
             entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
         });
 
+        modelBuilder.Entity<InvestigationTask>(entity =>
+        {
+            entity.ToTable("InvestigationTasks", "investigations");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.CurrentStep).HasMaxLength(50);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ErrorCode).HasMaxLength(100);
+            entity.Property(x => x.ErrorMessage).HasMaxLength(2000);
+            entity.Property(x => x.TriageJson).HasColumnType("nvarchar(max)");
+            entity.Property(x => x.ProposalJson).HasColumnType("nvarchar(max)");
+            entity.Property(x => x.ModelUsageJson).HasColumnType("nvarchar(max)");
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            // One active task per incident; the status values 0, 1, 2 are Queued, Dispatched and Running.
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId })
+                .IsUnique()
+                .HasFilter($"[Status] IN ({(int)InvestigationTaskStatus.Queued}, {(int)InvestigationTaskStatus.Dispatched}, {(int)InvestigationTaskStatus.Running})")
+                .HasDatabaseName("UX_InvestigationTasks_ActivePerIncident");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId, x.IdempotencyKey })
+                .IsUnique()
+                .HasDatabaseName("UX_InvestigationTasks_Idempotency");
+            entity.HasIndex(x => new { x.Status, x.LastEventAtUtc })
+                .HasDatabaseName("IX_InvestigationTasks_Status_LastEvent");
+            entity.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<InvestigationEvent>(entity =>
+        {
+            entity.ToTable("InvestigationEvents", "investigations");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Type).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.Step).HasMaxLength(50);
+            entity.Property(x => x.PayloadJson).HasColumnType("nvarchar(max)").IsRequired();
+            entity.HasIndex(x => new { x.TaskId, x.Sequence })
+                .IsUnique()
+                .HasDatabaseName("UX_InvestigationEvents_Task_Sequence");
+            entity.HasOne<InvestigationTask>().WithMany().HasForeignKey(x => x.TaskId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<IncidentEvidence>(entity =>
+        {
+            entity.ToTable("IncidentEvidence", "investigations");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ServiceKey).HasMaxLength(100);
+            entity.Property(x => x.RequestKey).HasMaxLength(450).IsRequired();
+            entity.Property(x => x.Query).HasMaxLength(200);
+            entity.Property(x => x.Summary).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.ResultJson).HasColumnType("nvarchar(max)").IsRequired();
+            entity.HasIndex(x => new { x.TaskId, x.RequestKey })
+                .IsUnique()
+                .HasDatabaseName("UX_IncidentEvidence_Task_RequestKey");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId })
+                .HasDatabaseName("IX_IncidentEvidence_Tenant_Incident");
+            entity.HasOne<InvestigationTask>().WithMany().HasForeignKey(x => x.TaskId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<RootCauseHypothesis>(entity =>
+        {
+            entity.ToTable("RootCauseHypotheses", "investigations");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Statement).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.SupportingEvidenceIdsJson).HasColumnType("nvarchar(max)").IsRequired();
+            entity.Property(x => x.CitedChunkIdsJson).HasColumnType("nvarchar(max)").IsRequired();
+            entity.HasIndex(x => new { x.TaskId, x.Rank })
+                .IsUnique()
+                .HasDatabaseName("UX_RootCauseHypotheses_Task_Rank");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId })
+                .HasDatabaseName("IX_RootCauseHypotheses_Tenant_Incident");
+            entity.HasOne<InvestigationTask>().WithMany().HasForeignKey(x => x.TaskId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<ServiceState>(entity =>
+        {
+            entity.ToTable("ServiceStates", "simulation");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ServiceKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.DeployedVersion).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.PreviousVersion).HasMaxLength(50);
+            entity.Property(x => x.ActiveScenario).HasMaxLength(100);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasIndex(x => new { x.TenantId, x.ServiceKey })
+                .IsUnique()
+                .HasDatabaseName("UX_ServiceStates_Tenant_ServiceKey");
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
         base.OnModelCreating(modelBuilder);
     }
 
@@ -232,6 +329,16 @@ public sealed class OpsPilotDbContext : DbContext
             }
             if (entry.Entity is IncidentEvent incidentEvent && entry.State == EntityState.Added)
                 incidentEvent.OccurredAtUtc = utcNow;
+            if (entry.Entity is InvestigationTask investigationTask && entry.State == EntityState.Added)
+                investigationTask.CreatedAtUtc = utcNow;
+            if (entry.Entity is RootCauseHypothesis hypothesis && entry.State == EntityState.Added)
+                hypothesis.CreatedAtUtc = utcNow;
+            if (entry.Entity is ServiceState serviceState)
+            {
+                if (entry.State == EntityState.Added && serviceState.LastDeployedAtUtc == default)
+                    serviceState.LastDeployedAtUtc = utcNow;
+                serviceState.UpdatedAtUtc = utcNow;
+            }
         }
     }
 }
