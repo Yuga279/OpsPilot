@@ -10,6 +10,7 @@ using OpsPilot.Domain.Tenancy;
 using OpsPilot.Api.Authorization;
 using OpsPilot.Api.Controllers;
 using OpsPilot.Application.Knowledge;
+using OpsPilot.Application.Simulation;
 using OpsPilot.Infrastructure.Knowledge;
 using OpsPilot.Integrations.Rag;
 using System.Threading.RateLimiting;
@@ -87,9 +88,14 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                             context.Response.StatusCode = StatusCodes.Status403Forbidden;
                             return Task.CompletedTask;
                         };
-                    });
+                    })
+                .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ServiceTokenAuthenticationHandler>(
+                    ServiceTokenDefaults.Scheme, _ => { });
 
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
+
+// The simulation engine is pure and holds only the embedded scenario (ADR 0007).
+builder.Services.AddSingleton(new SimulationEngine(ScenarioCatalog.Default));
 
 var documentStorageRoot = LocalDiskDocumentStore.ResolveRoot(builder.Configuration);
 builder.Services.AddSingleton<IDocumentStore>(new LocalDiskDocumentStore(documentStorageRoot));
@@ -106,6 +112,7 @@ builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout =
 
 var searchPermitsPerMinute = builder.Configuration.GetValue("KnowledgeSearch:PermitsPerMinute", 30);
 var uploadPermitsPerMinute = builder.Configuration.GetValue("KnowledgeUpload:PermitsPerMinute", 20);
+var investigationStartPermitsPerMinute = builder.Configuration.GetValue("InvestigationStart:PermitsPerMinute", 10);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -125,6 +132,15 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = searchPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+    options.AddPolicy(InvestigationsController.StartRateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = investigationStartPermitsPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
             }));

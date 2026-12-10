@@ -63,3 +63,11 @@ Phase 2 (2026-12-10): API → RAG search is implemented with
 RAG API restricts each `/v1/` route to its callers and returns 403 to any
 other authenticated caller; `test_v1_api.py` covers every disallowed pair,
 and `RagClientTests` covers the headers .NET sends.
+
+Phase 4 (2026-12-10): Agent Runtime → API uses `AGENT_RUNTIME_TO_API_TOKEN`
+(caller `agent-runtime`) on `/internal/v1/simulation/evidence` and
+`/internal/v1/tasks/{id}/events|result`, with tenant, correlation and request
+context headers checked against the task. Worker → Agent Runtime
+`POST /v1/investigations` accepts only `dotnet-worker`. The internal API
+tests cover wrong or missing tokens, wrong callers, and a tenant that does
+not own the task. Contract: `contracts/internal/opspilot-api-internal.v1.json`.

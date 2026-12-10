@@ -47,6 +47,97 @@
     "/api/incidents/{id}/events": {
       "get": { "responses": { "200": { "description": "Paged incident event history" }, "404": { "description": "Missing or cross-tenant incident" } } }
     },
+    "/api/incidents/{id}/investigations": {
+      "post": {
+        "summary": "Start an investigation (Engineer); rate limit investigation-start, 10/min per user. Same Idempotency-Key returns the same task.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "description": "1 to 100 characters", "schema": { "type": "string", "minLength": 1, "maxLength": 100 } }
+        ],
+        "responses": {
+          "202": { "description": "Task accepted (Location: /api/tasks/{taskId}); also returned for an idempotent replay", "headers": { "Location": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskResponse" } } } },
+          "400": { "description": "Idempotency-Key missing or longer than 100 characters (problem type idempotency-key-required)", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
+          "401": { "description": "Unauthenticated" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing or cross-tenant incident" },
+          "409": { "description": "Investigation rejected: problem type investigation-active (a task is already active) or invalid-transition (incident status does not allow it)", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
+          "429": { "description": "Per-user start rate limit", "content": { "application/problem+json": { "schema": { "type": "object" } } } }
+        }
+      },
+      "get": {
+        "summary": "List investigation tasks, newest first (Viewer)",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "responses": { "200": { "description": "Investigation tasks", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskListResponse" } } } }, "404": { "description": "Missing or cross-tenant incident" } }
+      }
+    },
+    "/api/incidents/{id}/evidence": {
+      "get": {
+        "summary": "List evidence for a task (Viewer); taskId defaults to the latest task",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "taskId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } } ],
+        "responses": { "200": { "description": "Evidence items, oldest first; empty when the incident has no task", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EvidenceListResponse" } } } }, "404": { "description": "Missing or cross-tenant incident, or taskId not of this incident" } }
+      }
+    },
+    "/api/incidents/{id}/hypotheses": {
+      "get": {
+        "summary": "List ranked root-cause hypotheses for a task (Viewer); taskId defaults to the latest task with a result",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "taskId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } } ],
+        "responses": { "200": { "description": "Hypotheses with citations; taskId is null when no task has a result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HypothesisListResponse" } } } }, "404": { "description": "Missing or cross-tenant incident, or taskId not of this incident" } }
+      }
+    },
+    "/api/tasks/{taskId}": {
+      "get": {
+        "summary": "Investigation task status (Viewer)",
+        "parameters": [ { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "responses": { "200": { "description": "Investigation task", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskResponse" } } } }, "404": { "description": "Missing or cross-tenant task" } }
+      }
+    },
+    "/api/tasks/{taskId}/events": {
+      "get": {
+        "summary": "Server-sent event stream (Viewer). Replays stored events after Last-Event-ID (header wins) or lastEventId, then polls every 1 s; heartbeat comment ': hb' every 15 s; ends with 'event: end' carrying the TaskResponse once the task is terminal. At most 5 open streams per user (Investigations:MaxStreamsPerUser). Cancelled by client disconnect.",
+        "parameters": [
+          { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "lastEventId", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 } },
+          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "Each event: 'id: <sequence>', 'event: <type>', 'data: InvestigationEventResponse JSON'", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "404": { "description": "Missing or cross-tenant task" },
+          "429": { "description": "Too many open event streams for this user (problem type too-many-streams)", "content": { "application/problem+json": { "schema": { "type": "object" } } } }
+        }
+      }
+    },
+    "/api/tasks/{taskId}/events/list": {
+      "get": {
+        "summary": "Polling fallback for task events (Viewer); up to 1000 events with sequence greater than after",
+        "parameters": [ { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "after", "in": "query", "required": false, "schema": { "type": "integer", "default": 0, "minimum": 0 } } ],
+        "responses": { "200": { "description": "Events in sequence order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventListResponse" } } } }, "404": { "description": "Missing or cross-tenant task" } }
+      }
+    },
+    "/api/tasks/{taskId}/cancel": {
+      "post": {
+        "summary": "Cancel a task (Engineer). A Queued task is cancelled at once; otherwise cancellationRequested is set and the runtime stops at its next checkpoint.",
+        "parameters": [ { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "responses": {
+          "202": { "description": "Task after the cancel request", "headers": { "Location": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskResponse" } } } },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Missing or cross-tenant task" },
+          "409": { "description": "Cancel rejected: task-terminal (already finished) or concurrency-conflict (reload and retry)", "content": { "application/problem+json": { "schema": { "type": "object" } } } }
+        }
+      }
+    },
+    "/api/dev/simulation/reset": {
+      "post": {
+        "summary": "Restore the scenario state for the caller's tenant (Admin; Development with DevAuth enabled only)",
+        "responses": { "200": { "description": "Scenario reset", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SimulationResetResponse" } } } }, "403": { "description": "Forbidden" }, "404": { "description": "Unavailable outside Development" } }
+      }
+    },
+    "/api/dashboard/summary": {
+      "get": {
+        "summary": "Operational summary (Viewer); utcOffsetMinutes -840 to 840 shifts the trend day boundaries",
+        "parameters": [ { "name": "utcOffsetMinutes", "in": "query", "required": false, "schema": { "type": "integer", "default": 0, "minimum": -840, "maximum": 840 } } ],
+        "responses": { "200": { "description": "Dashboard summary" }, "400": { "description": "utcOffsetMinutes out of range" } }
+      }
+    },
     "/api/knowledge/documents": {
       "post": { "summary": "Upload (Engineer); multipart/form-data with file, title?, source?", "responses": { "201": { "description": "KnowledgeDocument, status Pending" }, "400": { "description": "Missing file or invalid field" }, "403": { "description": "Forbidden" }, "409": { "description": "Duplicate; extension existingDocumentId" }, "413": { "description": "Over 10 MB" }, "415": { "description": "Unsupported type or invalid content" }, "422": { "description": "Encrypted PDF" }, "429": { "description": "Per-tenant upload rate limit" } } },
       "get": { "summary": "List (Viewer); query status, page, pageSize (1-100)", "responses": { "200": { "description": "KnowledgeDocumentPage" }, "400": { "description": "Invalid status or paging" } } }
@@ -58,5 +149,91 @@
     "/api/knowledge/documents/{id}/reindex": { "post": { "summary": "Re-index one document (Admin)", "responses": { "202": { "description": "KnowledgeDocument, status Pending" }, "403": { "description": "Forbidden" }, "404": { "description": "Missing or cross-tenant document" }, "409": { "description": "Only Pending, Indexing, Indexed, or Failed documents" } } } },
     "/api/knowledge/reindex": { "post": { "summary": "Re-index every Indexed and Failed document (Admin)", "responses": { "202": { "description": "{ queued }" }, "403": { "description": "Forbidden" } } } },
     "/api/knowledge/search": { "post": { "summary": "Search (Viewer); body query (1-2000), topK (1-20), documentIds?", "responses": { "200": { "description": "KnowledgeSearchResponse; every result resolves to a stored chunk" }, "400": { "description": "Invalid query" }, "429": { "description": "Per-user rate limit" }, "503": { "description": "RAG API unavailable" }, "504": { "description": "RAG API timed out (10 s)" } } }     }
+  },
+  "components": {
+    "schemas": {
+      "TriageResponse": { "type": "object", "properties": { "category": { "type": "string" }, "suspectedServices": { "type": "array", "items": { "type": "string" } }, "severityAssessment": { "type": "string" }, "summary": { "type": "string" } } },
+      "ProposalResponse": { "type": "object", "description": "Advisory only; nothing is executed in Phase 4", "properties": { "actionType": { "type": "string", "enum": ["RestartService","ScaleDeployment","RollbackDeployment"] }, "targetService": { "type": "string" }, "environment": { "type": "string" }, "parameters": { "type": "object", "additionalProperties": true }, "rationale": { "type": "string" }, "addressesHypothesisRank": { "type": "integer" } } },
+      "ModelUsageResponse": { "type": "object", "properties": { "step": { "type": "string" }, "provider": { "type": "string" }, "model": { "type": "string" }, "fallback": { "type": "boolean" } } },
+      "TaskResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "incidentId": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string", "enum": ["Investigate"] },
+          "status": { "type": "string", "enum": ["Queued","Dispatched","Running","Succeeded","Failed","Cancelled","TimedOut"] },
+          "currentStep": { "type": ["string","null"], "enum": ["TRIAGE","COLLECT_EVIDENCE","RETRIEVE_KNOWLEDGE","GENERATE_HYPOTHESES","PROPOSE_REMEDIATION",null] },
+          "cancellationRequested": { "type": "boolean" },
+          "attempt": { "type": "integer" },
+          "createdByUserId": { "type": "string", "format": "uuid" },
+          "createdAtUtc": { "type": "string", "format": "date-time" },
+          "startedAtUtc": { "type": ["string","null"], "format": "date-time" },
+          "completedAtUtc": { "type": ["string","null"], "format": "date-time" },
+          "deadlineAtUtc": { "type": "string", "format": "date-time" },
+          "lastEventAtUtc": { "type": ["string","null"], "format": "date-time" },
+          "errorCode": { "type": ["string","null"], "enum": ["agent_unreachable","agent_rejected","model_unavailable","invalid_model_output","limit_exceeded","deadline_exceeded","evidence_unavailable","knowledge_unavailable","result_rejected","watchdog_timeout","internal_error",null] },
+          "errorMessage": { "type": ["string","null"] },
+          "triage": { "oneOf": [ { "$ref": "#/components/schemas/TriageResponse" }, { "type": "null" } ] },
+          "proposal": { "oneOf": [ { "$ref": "#/components/schemas/ProposalResponse" }, { "type": "null" } ] },
+          "proposalRejected": { "type": "boolean" },
+          "modelUsage": { "type": "array", "items": { "$ref": "#/components/schemas/ModelUsageResponse" } },
+          "fallbackUsed": { "type": "boolean" }
+        }
+      },
+      "TaskListResponse": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/TaskResponse" } } } },
+      "InvestigationEventResponse": {
+        "type": "object",
+        "properties": {
+          "taskId": { "type": "string", "format": "uuid" },
+          "sequence": { "type": "integer" },
+          "type": { "type": "string", "enum": ["StepStarted","StepCompleted","StepFailed","EvidenceCollected","KnowledgeRetrieved","ModelFallback","OutputRejected","CancellationObserved"] },
+          "step": { "type": ["string","null"] },
+          "occurredAtUtc": { "type": "string", "format": "date-time" },
+          "payload": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "EventListResponse": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/InvestigationEventResponse" } } } },
+      "EvidenceResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "taskId": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string", "enum": ["Health","Latency","ErrorRate","DbPool","Deployments","Logs","KnowledgeReference"] },
+          "service": { "type": ["string","null"] },
+          "query": { "type": ["string","null"] },
+          "summary": { "type": "string" },
+          "capturedAtUtc": { "type": "string", "format": "date-time" },
+          "windowStartUtc": { "type": ["string","null"], "format": "date-time" },
+          "windowEndUtc": { "type": ["string","null"], "format": "date-time" },
+          "result": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "EvidenceListResponse": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/EvidenceResponse" } } } },
+      "CitationResponse": { "type": "object", "properties": { "chunkId": { "type": "string" }, "documentId": { "type": "string", "format": "uuid" }, "documentTitle": { "type": "string" }, "headingPath": { "type": ["string","null"] }, "text": { "type": "string" } } },
+      "HypothesisResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "rank": { "type": "integer" },
+          "title": { "type": "string" },
+          "statement": { "type": "string" },
+          "confidence": { "type": "number" },
+          "status": { "type": "string", "enum": ["Supported","Unverified"] },
+          "supportingEvidenceIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+          "citations": { "type": "array", "items": { "$ref": "#/components/schemas/CitationResponse" } }
+        }
+      },
+      "HypothesisListResponse": { "type": "object", "properties": { "taskId": { "type": ["string","null"], "format": "uuid" }, "items": { "type": "array", "items": { "$ref": "#/components/schemas/HypothesisResponse" } } } },
+      "SimulationStateResponse": {
+        "type": "object",
+        "properties": {
+          "serviceKey": { "type": "string" }, "deployedVersion": { "type": "string" }, "previousVersion": { "type": ["string","null"] },
+          "replicas": { "type": "integer" }, "health": { "type": "string" }, "activeScenario": { "type": ["string","null"] },
+          "scenarioStartedAtUtc": { "type": ["string","null"], "format": "date-time" },
+          "lastDeployedAtUtc": { "type": "string", "format": "date-time" }, "updatedAtUtc": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SimulationResetResponse": { "type": "object", "properties": { "scenario": { "type": "string" }, "services": { "type": "array", "items": { "$ref": "#/components/schemas/SimulationStateResponse" } } } }
+    }
   }
 }

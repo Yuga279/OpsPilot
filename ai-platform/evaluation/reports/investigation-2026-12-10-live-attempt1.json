@@ -1,0 +1,274 @@
+{
+  "mode": "live",
+  "api": "http://localhost:5370",
+  "runs": 5,
+  "required_hits": 4,
+  "started_utc": "2026-12-10T14:15:10+00:00",
+  "finished_utc": "2026-12-10T14:17:36+00:00",
+  "top_hits": 3,
+  "valid_runs": 2,
+  "pass_top": false,
+  "pass_valid": false,
+  "results": [
+    {
+      "task_id": "01a2604e-e268-73e3-b040-9d8ceee7a33f",
+      "status": "Failed",
+      "attempt": 1,
+      "error_code": "invalid_model_output",
+      "duration_s": 9.2,
+      "fallback_used": false,
+      "models": [],
+      "top_names_pool_exhaustion": false,
+      "all_hypotheses_cite_valid_evidence": false,
+      "runbook_citations": 0,
+      "proposal": null,
+      "proposal_rejected": false,
+      "hypotheses": []
+    },
+    {
+      "task_id": "01a2604f-069d-7cb0-8ebb-4bb88c784c9c",
+      "status": "Succeeded",
+      "attempt": 1,
+      "error_code": null,
+      "duration_s": 39.1,
+      "fallback_used": false,
+      "models": [
+        "openrouter:openai/gpt-4o-mini"
+      ],
+      "top_names_pool_exhaustion": true,
+      "all_hypotheses_cite_valid_evidence": true,
+      "runbook_citations": 4,
+      "proposal": {
+        "action_type": "RollbackDeployment",
+        "target_service": "payment-api",
+        "parameters": {
+          "to_version": "2.3.1"
+        }
+      },
+      "proposal_rejected": false,
+      "hypotheses": [
+        {
+          "rank": 1,
+          "status": "Supported",
+          "confidence": 0.9,
+          "title": "Database connection pool exhaustion causing failures",
+          "statement": "The payment-api is experiencing database connection pool exhaustion, resulting in high error rates and timeouts. This has been corroborated by evidence showing 100% pool utilization with multiple waiting requests and errors related to SQL timeouts. The recent deployment of version 2.4.0 may have introduced this issue as it coincides with the spike in errors and latency.",
+          "evidence_count": 4,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:4",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments"
+            },
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:1",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Symptoms"
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "status": "Supported",
+          "confidence": 0.8,
+          "title": "Recent deployment introduced new connection issues",
+          "statement": "The deployment of version 2.4.0 has likely introduced a regression that leads to connection leaks which never release their connections back to the pool. This correlates closely with the observed increase in pool utilization and subsequent payment failures shortly after the deployment was completed.",
+          "evidence_count": 2,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:4",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments"
+            }
+          ]
+        },
+        {
+          "rank": 3,
+          "status": "Supported",
+          "confidence": 0.7,
+          "title": "Order API downtime caused by Payment API errors",
+          "statement": "The increased error rates in the payment-api have resulted in downstream effects on the order-api including high latency and errors when trying to interact with the payment-api. Even though these issues appear on the order-api, they are symptomatic of the underlying problems in the payment-api.",
+          "evidence_count": 2,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:1",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Symptoms"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "01a2604f-9f78-739c-abe5-acd934d033e0",
+      "status": "Succeeded",
+      "attempt": 1,
+      "error_code": null,
+      "duration_s": 39.1,
+      "fallback_used": false,
+      "models": [
+        "openrouter:openai/gpt-4o-mini"
+      ],
+      "top_names_pool_exhaustion": true,
+      "all_hypotheses_cite_valid_evidence": true,
+      "runbook_citations": 3,
+      "proposal": {
+        "action_type": "RollbackDeployment",
+        "target_service": "payment-api",
+        "parameters": {
+          "to_version": "2.3.1"
+        }
+      },
+      "proposal_rejected": false,
+      "hypotheses": [
+        {
+          "rank": 1,
+          "status": "Supported",
+          "confidence": 0.9,
+          "title": "Database connection pool exhaustion",
+          "statement": "The Payment API is experiencing a connection pool exhaustion, which has led to intermittent timeouts and high latency after the 2.4.0 deployment. Evidence shows 100% utilization of the database connection pool, causing a significant rise in error rates and latency.",
+          "evidence_count": 3,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:4",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments"
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "status": "Supported",
+          "confidence": 0.85,
+          "title": "Recent deployment impacts API health",
+          "statement": "The timing of the payment API failures aligns closely with the deployment of version 2.4.0. This version possibly introduced a bug leading to connection leaks, as indicated both by the deployment log and the immediate deterioration in service health following deployment.",
+          "evidence_count": 2,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:4",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments"
+            }
+          ]
+        },
+        {
+          "rank": 3,
+          "status": "Supported",
+          "confidence": 0.7,
+          "title": "Order API errors due to Payment API latency",
+          "statement": "The Order API is showing degraded performance and increased error rates when calling the Payment API, stemming from high latency and timeouts reported in the Payment API logs. This indicates a secondary effect of the Payment API's ongoing issues rather than an independent fault.",
+          "evidence_count": 2,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:1",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Symptoms"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "01a26050-385c-7783-a8a9-64ca2f8211c2",
+      "status": "Failed",
+      "attempt": 1,
+      "error_code": "invalid_model_output",
+      "duration_s": 6.0,
+      "fallback_used": false,
+      "models": [],
+      "top_names_pool_exhaustion": false,
+      "all_hypotheses_cite_valid_evidence": false,
+      "runbook_citations": 0,
+      "proposal": null,
+      "proposal_rejected": false,
+      "hypotheses": []
+    },
+    {
+      "task_id": "01a26050-4fe5-7cfc-b7b2-394770fc7e20",
+      "status": "Succeeded",
+      "attempt": 1,
+      "error_code": null,
+      "duration_s": 51.1,
+      "fallback_used": false,
+      "models": [
+        "openrouter:openai/gpt-4o-mini"
+      ],
+      "top_names_pool_exhaustion": true,
+      "all_hypotheses_cite_valid_evidence": false,
+      "runbook_citations": 3,
+      "proposal": {
+        "action_type": "RollbackDeployment",
+        "target_service": "payment-api",
+        "parameters": {
+          "to_version": "2.3.1"
+        }
+      },
+      "proposal_rejected": false,
+      "hypotheses": [
+        {
+          "rank": 1,
+          "status": "Supported",
+          "confidence": 0.9,
+          "title": "Database connection pool exhaustion causes payment API failures",
+          "statement": "The Payment API is experiencing connection pool exhaustion, which began after the 2.4.0 deployment. Evidence shows that pool utilization is at 100% with many waiting requests, leading to high latency and error rates in payment transactions. This aligns with reports of timeouts and degraded service that coincide with the deployment.",
+          "evidence_count": 4,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:1",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Symptoms"
+            },
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:4",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments"
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "status": "Supported",
+          "confidence": 0.8,
+          "title": "Recent deployment introduced unhandled connection issues",
+          "statement": "The issues likely resulted from the changes introduced in the 2.4.0 deployment, which may have caused unhandled database connections. The timing of the problem's onset corresponds with this rollout, suggesting a regression related to the new changes.",
+          "evidence_count": 2,
+          "evidence_valid": true,
+          "citations": [
+            {
+              "chunk_id": "01a26035-7eed-7397-9f5c-3dbfe21c2140:1:4",
+              "document": "payment-api-db-connection-pool-exhaustion",
+              "heading": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments"
+            }
+          ]
+        },
+        {
+          "rank": 3,
+          "status": "Supported",
+          "confidence": 0.7,
+          "title": "Dependent services are affected by Payment API failures",
+          "statement": "Other services like the Order API are reporting degraded performance due to their dependency on the Payment API. This is a typical symptom of the Payment API's connection pool exhaustion, where errors propagate downstream, but is not the root cause itself.",
+          "evidence_count": 2,
+          "evidence_valid": true,
+          "citations": []
+        },
+        {
+          "rank": 4,
+          "status": "Unverified",
+          "confidence": 0.6,
+          "title": "Distribution of requests may exceed current database capacity",
+          "statement": "There is a possibility that the current load on the Payment API exceeds the capacity of the database connection pool. The latency and error rates suggest that the application faces spikes in traffic that the infrastructure cannot handle, exacerbated by the recent deployment.",
+          "evidence_count": 0,
+          "evidence_valid": false,
+          "citations": []
+        }
+      ]
+    }
+  ]
+}

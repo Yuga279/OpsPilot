@@ -22,3 +22,13 @@ mutate simulation state.
 - Phase 5 applies policy and approval before any simulated mutation.
 - Verification measures the same simulation state changed by the action.
 - No production monitoring system or infrastructure is connected by this ADR.
+
+## Validation
+
+Phase 4 (2026-12-10): the .NET simulation module serves the six read-only
+evidence operations under `/internal/v1/simulation/evidence` for the
+`payment-db-pool-exhaustion` scenario, with per-tenant service state, a
+`TimeProvider` clock, and evidence persisted with IDs (idempotent per task,
+operation, service, window and query). Simulation tests cover the scenario
+numbers for a fixed clock. The Agent Runtime has no route that changes
+simulation state; only the Admin, Development-only reset does.

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using OpsPilot.Api.Authorization;
 using OpsPilot.Domain.Audit;
 using OpsPilot.Domain.Incidents;
+using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Infrastructure.Persistence;
 
@@ -249,7 +250,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
                     if (!TryParseEnum<IncidentStatus>(property.Value, out var status))
                         return BadRequest();
                     var note = GetStatusNote(patch);
-                    if (!incident.TryGetManualTransition(status, false, note, out var reason))
+                    if (!incident.TryGetManualTransition(status, await HasActiveInvestigation(incident, cancellationToken), note, out var reason))
                         return StatusCode(409, ProblemDetailsFor("invalid-transition", reason!));
                     var oldStatus = incident.Status;
                     incident.Status = status;
@@ -393,10 +394,11 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         if (incident.Assignee is null && incident.AssigneeId.HasValue)
             incident.Assignee = await db.Users.SingleOrDefaultAsync(x => x.Id == incident.AssigneeId.Value, cancellationToken);
 
+        var hasActiveInvestigation = await HasActiveInvestigation(incident, cancellationToken);
         var manual = new List<IncidentStatus>();
         foreach (var status in Enum.GetValues<IncidentStatus>())
         {
-            if (incident.TryGetManualTransition(status, false, status == IncidentStatus.Resolved ? "required" : null, out _))
+            if (incident.TryGetManualTransition(status, hasActiveInvestigation, status == IncidentStatus.Resolved ? "required" : null, out _))
                 manual.Add(status);
         }
 
@@ -406,6 +408,12 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
             incident.Service?.Name, incident.AssigneeId, incident.Assignee?.DisplayName,
             incident.ManualResolution, incident.ResolvedAtUtc, incident.CreatedAtUtc, incident.UpdatedAtUtc, manual);
     }
+
+    // Only an Investigating incident's manual transitions depend on a running investigation.
+    private async Task<bool> HasActiveInvestigation(Incident incident, CancellationToken cancellationToken) =>
+        incident.Status == IncidentStatus.Investigating
+        && await db.InvestigationTasks.AnyAsync(
+            x => x.IncidentId == incident.Id && x.Status <= InvestigationTaskStatus.Running, cancellationToken);
 
     private Guid? TenantId()
     {

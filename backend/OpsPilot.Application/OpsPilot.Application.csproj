@@ -4,4 +4,11 @@
     <ProjectReference Include="..\OpsPilot.Domain\OpsPilot.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The simulation scenario lives with the datasets and is embedded at build time (ADR 0007). -->
+    <EmbeddedResource Include="..\..\datasets\simulated-logs\payment-db-pool-exhaustion.json"
+                      LogicalName="payment-db-pool-exhaustion.json"
+                      Link="Simulation\payment-db-pool-exhaustion.json" />
+  </ItemGroup>
+
 </Project>

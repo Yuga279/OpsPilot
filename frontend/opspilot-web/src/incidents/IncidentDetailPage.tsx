@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import type { Incident, IncidentEvent, Me } from '../api/types'
 import { env } from '../config/env'
 import { formatDateTime, formatRelative, humanize } from '../format'
+import { InvestigationPanel } from '../investigation/InvestigationPanel'
 
 type NoteAction = { status: string; kind: 'resolve' | 'reopen' }
 
@@ -251,6 +252,7 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
           {events && events.length === 0 && !currentEventFailure && <p className="muted-text">No events recorded yet.</p>}
         </section>
       </div>
+      <InvestigationPanel incidentId={active.id} incidentStatus={active.status} me={me} onTaskFinished={() => void loadIncident()} />
     </section>
   )
 }

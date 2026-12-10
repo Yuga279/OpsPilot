@@ -1,20 +1,65 @@
 import hmac
-from collections.abc import Callable
-from typing import Annotated
+import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from typing import Annotated, Any
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import SecretStr
 
+from opspilot_agent.investigation.clients import RequestContext
+from opspilot_agent.investigation.models import InvestigationAccepted, InvestigationRequest
+from opspilot_agent.investigation.runner import InvestigationRunner, TenantMismatch
+from opspilot_agent.model_provider import create_chat_model
 from opspilot_agent.settings import Settings, get_settings
 
+logger = logging.getLogger(__name__)
 
-def create_app(settings_provider: Callable[[], Settings] = get_settings) -> FastAPI:
-    app = FastAPI(title="OpsPilot Agent Runtime", version="0.1.0")
+_ORCHESTRATOR = frozenset({"dotnet-worker"})
+_CONTEXT_HEADERS = ("X-Correlation-Id", "X-Request-Id", "X-Tenant-Id", "traceparent")
+
+
+def _is_internal_path(path: str) -> bool:
+    return path in ("/internal", "/v1") or path.startswith(("/internal/", "/v1/"))
+
+
+def create_app(
+    settings_provider: Callable[[], Settings] = get_settings,
+    *,
+    model_factory: Callable[[Settings], Any] = create_chat_model,
+    outbound_transport: httpx.AsyncBaseTransport | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    retry_delays: dict[str, tuple[float, ...]] | None = None,
+) -> FastAPI:
+    runner = InvestigationRunner(
+        settings_provider,
+        model_factory=model_factory,
+        transport=outbound_transport,
+        clock=clock,
+        retry_delays=retry_delays,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        try:
+            await runner.open()
+        except Exception:  # a broken checkpoint path must not stop liveness; start() retries
+            logger.exception("Could not open the checkpoint database at startup.")
+        try:
+            yield
+        finally:
+            await runner.close()
+
+    app = FastAPI(title="OpsPilot Agent Runtime", version="0.1.0", lifespan=lifespan)
+    app.state.runner = runner
 
     @app.middleware("http")
     async def authenticate_internal_service(request: Request, call_next):
-        if request.url.path == "/internal" or request.url.path.startswith("/internal/"):
+        if _is_internal_path(request.url.path):
             configuration = settings_provider()
             caller = request.headers.get("x-service-name", "")
             expected = (
@@ -31,17 +76,9 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
                     content={"detail": "Internal service authentication required."},
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            if request.url.path.startswith("/internal/v1/"):
-                missing = [
-                    name
-                    for name in (
-                        "X-Correlation-Id",
-                        "X-Request-Id",
-                        "X-Tenant-Id",
-                        "traceparent",
-                    )
-                    if not request.headers.get(name)
-                ]
+            request.state.caller = caller
+            if request.url.path.startswith(("/internal/v1/", "/v1/")):
+                missing = [name for name in _CONTEXT_HEADERS if not request.headers.get(name)]
                 if request.method not in ("GET", "HEAD", "OPTIONS") and not request.headers.get("Idempotency-Key"):
                     missing.append("Idempotency-Key")
                 if missing:
@@ -50,6 +87,51 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
                         content={"detail": "Missing internal request context.", "missing_headers": missing},
                     )
         return await call_next(request)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
+        fields = [".".join(str(part) for part in item.get("loc", ()) if part != "body") for item in error.errors()]
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Invalid request.", "invalid_fields": fields},
+        )
+
+    def allowed(callers: frozenset[str]) -> Callable[[Request], str]:
+        def check(request: Request) -> str:
+            caller = getattr(request.state, "caller", "")
+            if caller not in callers:
+                raise HTTPException(status_code=403, detail="This caller may not use this route.")
+            return caller
+
+        return check
+
+    @app.post(
+        "/v1/investigations",
+        status_code=202,
+        response_model=InvestigationAccepted,
+        dependencies=[Depends(allowed(_ORCHESTRATOR))],
+    )
+    async def start_investigation(body: InvestigationRequest, request: Request) -> InvestigationAccepted:
+        configuration = settings_provider()
+        missing = _missing_run_configuration(configuration, custom_model=model_factory is not create_chat_model)
+        if missing:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "not_ready", "missing_configuration": missing},
+            )
+        context = RequestContext(
+            tenant_id=request.headers["X-Tenant-Id"],
+            correlation_id=request.headers["X-Correlation-Id"],
+            traceparent=request.headers["traceparent"],
+        )
+        try:
+            state = await runner.start(body, context)
+        except TenantMismatch:
+            raise HTTPException(status_code=409, detail="The task belongs to a different tenant.") from None
+        except ValueError as error:  # model configuration problems
+            logger.error("Investigation could not start: %s", type(error).__name__)
+            raise HTTPException(status_code=503, detail="The model provider is not configured.") from None
+        return InvestigationAccepted(task_id=str(body.task_id), state=state)  # type: ignore[arg-type]
 
     @app.post("/internal/v1/diagnostics/ping")
     def diagnostic_ping(request: Request) -> dict[str, str]:
@@ -67,13 +149,14 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
 
     @app.get("/health/ready")
     def ready(
-        configuration: Annotated[Settings, Depends(get_settings)],
+        configuration: Annotated[Settings, Depends(settings_provider)],
     ) -> dict[str, str]:
         required = {
             "OPENROUTER_API_KEY": configuration.openrouter_api_key,
             "OPENROUTER_MODEL": configuration.openrouter_model,
             "AGENT_RUNTIME_TO_RAG_TOKEN": configuration.agent_runtime_to_rag_token,
             "DOTNET_WORKER_TO_AGENT_TOKEN": configuration.dotnet_worker_to_agent_token,
+            "AGENT_RUNTIME_TO_API_TOKEN": configuration.agent_runtime_to_api_token,
         }
         if configuration.gemini_fallback_enabled:
             required.update(
@@ -101,6 +184,25 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
         }
 
     return app
+
+
+def _missing_run_configuration(configuration: Settings, *, custom_model: bool) -> list[str]:
+    required: dict[str, Any] = {
+        "AGENT_RUNTIME_TO_API_TOKEN": configuration.agent_runtime_to_api_token,
+        "AGENT_RUNTIME_TO_RAG_TOKEN": configuration.agent_runtime_to_rag_token,
+    }
+    if not custom_model:
+        required.update(
+            {
+                "OPENROUTER_API_KEY": configuration.openrouter_api_key,
+                "OPENROUTER_MODEL": configuration.openrouter_model,
+            }
+        )
+        if configuration.gemini_fallback_enabled:
+            required.update(
+                {"GEMINI_API_KEY": configuration.gemini_api_key, "GEMINI_MODEL": configuration.gemini_model}
+            )
+    return [name for name, value in required.items() if not _is_configured(value)]
 
 
 def _is_configured(value: str | SecretStr | None) -> bool:

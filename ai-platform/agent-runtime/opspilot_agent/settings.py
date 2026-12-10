@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     rag_service_url: str = "http://127.0.0.1:8001"
     agent_runtime_to_rag_token: SecretStr | None = None
     dotnet_worker_to_agent_token: SecretStr | None = None
+    dotnet_api_url: str = "http://localhost:5270"
+    agent_runtime_to_api_token: SecretStr | None = None
+    checkpoint_db_path: Path = _SERVICE_ROOT / ".data" / "checkpoints.sqlite"
+    llm_node_timeout_seconds: int = 60
 
 
 @lru_cache

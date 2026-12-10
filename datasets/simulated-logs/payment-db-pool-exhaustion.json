@@ -1,0 +1,122 @@
+{
+  "id": "payment-db-pool-exhaustion",
+  "description": "Payment API 2.4.0 leaks database connections. The pool saturates, checkout requests time out, and Order API shows dependent PaymentGatewayTimeout errors (a red herring).",
+  "startedMinutesBeforeSeed": 5,
+  "rampMinutesBeforeStart": 25,
+  "logStartMinutesBeforeStart": 10,
+  "requestsPerMinute": 600,
+  "jitter": { "latencyFraction": 0.03, "errorFraction": 0.05, "poolPoints": 1.5, "waitingFraction": 0.07 },
+  "latencyRatios": { "p50": 0.35, "p99": 1.6 },
+  "services": [
+    {
+      "key": "payment-api",
+      "name": "Payment API",
+      "initialState": { "deployedVersion": "2.4.0", "previousVersion": "2.3.1", "replicas": 3, "health": "Unhealthy", "scenarioDriver": true, "lastDeployedMinutesBeforeStart": 25 },
+      "drivenBy": "payment-api",
+      "baseline": { "p95Ms": 180, "errorPercent": 0.3, "poolPercent": 35, "waiting": 0 },
+      "incident": { "p95Ms": 2400, "errorPercent": 18, "poolPercent": 100, "waiting": 42 },
+      "poolMaxConnections": 100,
+      "errorCodes": [
+        { "code": "SqlTimeout", "share": 0.62 },
+        { "code": "PaymentFailed", "share": 0.30 },
+        { "code": "PoolExhausted", "share": 0.08 }
+      ],
+      "baselineErrorCodes": [
+        { "code": "CardDeclined", "share": 0.7 },
+        { "code": "GatewayRetry", "share": 0.3 }
+      ],
+      "healthChecks": [
+        { "name": "liveness", "healthy": "Healthy", "incident": "Healthy" },
+        { "name": "readiness", "healthy": "Healthy", "incident": "Degraded" },
+        { "name": "database", "healthy": "Healthy", "incident": "Unhealthy" }
+      ],
+      "deployments": [
+        { "version": "2.3.1", "minutesBeforeStart": 4320, "deployedBy": "release-bot", "changeSummary": "Retry policy tuning for the card gateway client" },
+        { "version": "2.4.0", "minutesBeforeStart": 25, "deployedBy": "ci-pipeline", "changeSummary": "Add payment audit trail; refactor data access layer and connection handling" }
+      ],
+      "logs": [
+        { "level": "Info", "messageTemplate": "PaymentAuthorized orderId={id} amount={amount} gateway=card-gateway durationMs={ms}", "perMinute": 4, "from": "always", "scale": "inverseProgress" },
+        { "level": "Error", "messageTemplate": "SqlException: Timeout expired. The timeout period elapsed prior to obtaining a connection from the pool. This may have occurred because all pooled connections were in use and max pool size was reached. (waiting for a connection from the pool, orderId={id})", "perMinute": 5, "from": "logStart", "scale": "progress" },
+        { "level": "Error", "messageTemplate": "PaymentFailed orderId={id} reason=db_timeout httpStatus=503", "perMinute": 4, "from": "logStart", "scale": "progress" },
+        { "level": "Warning", "messageTemplate": "PoolExhausted pool=PaymentDb inUse=100 max=100 waiting={waiting}", "perMinute": 1, "from": "logStart", "scale": "progress" }
+      ]
+    },
+    {
+      "key": "order-api",
+      "name": "Order API",
+      "initialState": { "deployedVersion": "5.8.2", "previousVersion": "5.8.1", "replicas": 2, "health": "Degraded", "scenarioDriver": false, "lastDeployedMinutesBeforeStart": 7200 },
+      "drivenBy": "payment-api",
+      "baseline": { "p95Ms": 220, "errorPercent": 0.4, "poolPercent": 30, "waiting": 0 },
+      "incident": { "p95Ms": 1650, "errorPercent": 6, "poolPercent": 30, "waiting": 0 },
+      "poolMaxConnections": 80,
+      "errorCodes": [
+        { "code": "PaymentGatewayTimeout", "share": 0.85 },
+        { "code": "OrderValidationFailed", "share": 0.15 }
+      ],
+      "baselineErrorCodes": [
+        { "code": "OrderValidationFailed", "share": 0.8 },
+        { "code": "InventoryRetry", "share": 0.2 }
+      ],
+      "healthChecks": [
+        { "name": "liveness", "healthy": "Healthy", "incident": "Healthy" },
+        { "name": "readiness", "healthy": "Healthy", "incident": "Healthy" },
+        { "name": "dependencies", "healthy": "Healthy", "incident": "Degraded" }
+      ],
+      "deployments": [
+        { "version": "5.8.1", "minutesBeforeStart": 30240, "deployedBy": "release-bot", "changeSummary": "Order validation messages" },
+        { "version": "5.8.2", "minutesBeforeStart": 7200, "deployedBy": "ci-pipeline", "changeSummary": "Dependency updates" }
+      ],
+      "logs": [
+        { "level": "Info", "messageTemplate": "OrderCreated orderId={id} items=3 durationMs={ms}", "perMinute": 4, "from": "always", "scale": "inverseProgress" },
+        { "level": "Error", "messageTemplate": "PaymentGatewayTimeout calling payment-api for orderId={id} after 2000 ms; the order was not paid", "perMinute": 4, "from": "logStart", "scale": "progress" },
+        { "level": "Warning", "messageTemplate": "Order checkout slow orderId={id} durationMs={ms} (payment-api latency)", "perMinute": 2, "from": "logStart", "scale": "progress" }
+      ]
+    },
+    {
+      "key": "inventory-api",
+      "name": "Inventory API",
+      "initialState": { "deployedVersion": "1.12.0", "previousVersion": "1.11.4", "replicas": 2, "health": "Healthy", "scenarioDriver": false, "lastDeployedMinutesBeforeStart": 43200 },
+      "drivenBy": null,
+      "baseline": { "p95Ms": 90, "errorPercent": 0.1, "poolPercent": 25, "waiting": 0 },
+      "incident": { "p95Ms": 90, "errorPercent": 0.1, "poolPercent": 25, "waiting": 0 },
+      "poolMaxConnections": 60,
+      "errorCodes": [],
+      "baselineErrorCodes": [
+        { "code": "StockReservationConflict", "share": 1.0 }
+      ],
+      "healthChecks": [
+        { "name": "liveness", "healthy": "Healthy", "incident": "Healthy" },
+        { "name": "readiness", "healthy": "Healthy", "incident": "Healthy" }
+      ],
+      "deployments": [
+        { "version": "1.12.0", "minutesBeforeStart": 43200, "deployedBy": "release-bot", "changeSummary": "Cache warm-up on start" }
+      ],
+      "logs": [
+        { "level": "Info", "messageTemplate": "StockReserved sku={id} quantity=1 durationMs={ms}", "perMinute": 3, "from": "always", "scale": "constant" }
+      ]
+    },
+    {
+      "key": "notification-api",
+      "name": "Notification API",
+      "initialState": { "deployedVersion": "3.1.2", "previousVersion": "3.1.1", "replicas": 2, "health": "Healthy", "scenarioDriver": false, "lastDeployedMinutesBeforeStart": 8000 },
+      "drivenBy": null,
+      "baseline": { "p95Ms": 70, "errorPercent": 0.1, "poolPercent": 15, "waiting": 0 },
+      "incident": { "p95Ms": 70, "errorPercent": 0.1, "poolPercent": 15, "waiting": 0 },
+      "poolMaxConnections": 40,
+      "errorCodes": [],
+      "baselineErrorCodes": [
+        { "code": "SmtpTransientFailure", "share": 1.0 }
+      ],
+      "healthChecks": [
+        { "name": "liveness", "healthy": "Healthy", "incident": "Healthy" },
+        { "name": "readiness", "healthy": "Healthy", "incident": "Healthy" }
+      ],
+      "deployments": [
+        { "version": "3.1.2", "minutesBeforeStart": 8000, "deployedBy": "ci-pipeline", "changeSummary": "Email template fixes" }
+      ],
+      "logs": [
+        { "level": "Info", "messageTemplate": "NotificationSent id={id} channel=email durationMs={ms}", "perMinute": 2, "from": "always", "scale": "constant" }
+      ]
+    }
+  ]
+}
