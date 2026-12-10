@@ -196,10 +196,9 @@ Each later phase maps every new endpoint to one row of this matrix.
 - Development sign-in is unavailable outside Development, and startup fails
   if it is enabled there.
 - Audit rows commit with the change and cannot be updated or deleted.
-- Outbox: atomic write with the change; two workers never process the same
-  message; a killed worker's lease expires and the message is retried;
-  backoff; dead-letter after the maximum attempts; duplicate delivery is
-  harmless.
+- Outbox: atomic write with the change; SQL Server integration tests exercise
+  competing claims, lease recovery, retry attempt bounds, stale-owner fencing,
+  and dead-letter behavior after the maximum attempts.
 - Internal routes: a missing or wrong token returns 401; a user cookie is
   rejected; context headers propagate end to end.
 - The contract drift check fails on a stale snapshot.
@@ -220,14 +219,14 @@ successful handling. CI passes.
 - [x] Sign-in, role policies, and user endpoints pass the role and isolation
   tests.
 - [x] Audit writer and its append-only test in place.
-- [ ] Outbox dispatch passes concurrency, lease-expiry, retry, and
-  dead-letter tests.
-- [x] Context headers and a single trace verified locally from the API through the
-  worker to Python.
+- [x] Outbox SQL integration tests cover concurrent claims, lease expiry,
+  retry attempts, stale-owner fencing, and dead-letter behavior.
+- [x] W3C trace-parent continuity is asserted at API-to-outbox, worker-to-RAG,
+  and Python server-span boundaries; OTLP export is configurable.
 - [x] Contract snapshots committed.
 - [ ] CI contract drift check active.
 - [x] Frontend shell with sign-in, user switcher, and shared states.
-- [ ] CI green with the new test projects (local suites green).
+- [ ] Remote CI green with the SQL Server integration job (local suites green).
 
 ## Exit artifacts
 

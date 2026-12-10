@@ -22,5 +22,8 @@ and an explicit traffic cutover.
 - The RAG service selects exactly one active embedding provider/model.
 - Readiness validates active-provider settings and does not infer a fallback.
 - Index metadata and every indexed chunk record the same embedding identity.
-- Provider availability and dimensions remain validation gates; this ADR does
-  not select a provider or prove compatibility with the current Pinecone index.
+- The default sample identity is Gemini Embedding 2 at 768 dimensions and is
+  bound to a separate dense-vector index; the existing integrated index stays
+  untouched until an explicit re-index and traffic cutover.
+- Readiness verifies the configured Pinecone dense-vector dimension and metric.
+  Live embedding-provider compatibility remains a separate validation gate.

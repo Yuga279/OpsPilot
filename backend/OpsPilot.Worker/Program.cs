@@ -2,8 +2,25 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OpsPilot.Infrastructure;
 using OpsPilot.Worker;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
+var telemetryEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("opspilot-worker"))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddSource("OpsPilot.Worker");
+        if (!string.IsNullOrWhiteSpace(telemetryEndpoint))
+            tracing.AddOtlpExporter(options => options.Endpoint = new Uri(telemetryEndpoint, UriKind.Absolute));
+        else if (builder.Environment.IsDevelopment())
+            tracing.AddConsoleExporter();
+    });
+
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHttpClient();
 builder.Services.AddHealthChecks()

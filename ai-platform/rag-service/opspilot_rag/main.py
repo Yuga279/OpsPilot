@@ -2,15 +2,23 @@ import hmac
 from collections.abc import Callable
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
 from pydantic import SecretStr
 
+from opspilot_rag.pinecone import PineconeIndexValidationError, validate_pinecone_index
 from opspilot_rag.settings import Settings, get_settings
+from opspilot_rag.telemetry import instrument_fastapi
 
 
-def create_app(settings_provider: Callable[[], Settings] = get_settings) -> FastAPI:
+def create_app(
+    settings_provider: Callable[[], Settings] = get_settings,
+    pinecone_client_factory: Callable[[], httpx.AsyncClient] | None = None,
+) -> FastAPI:
     app = FastAPI(title="OpsPilot RAG API", version="0.1.0")
+    instrument_fastapi(app)
 
     @app.middleware("http")
     async def authenticate_internal_service(request: Request, call_next):
@@ -53,11 +61,17 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
 
     @app.post("/internal/v1/diagnostics/ping")
     def diagnostic_ping(request: Request) -> dict[str, str]:
+        span_context = trace.get_current_span().get_span_context()
+        if not span_context.is_valid:
+            raise RuntimeError("The diagnostics request has no active OpenTelemetry span.")
         return {
             "correlation_id": request.headers["X-Correlation-Id"],
             "request_id": request.headers["X-Request-Id"],
             "tenant_id": request.headers["X-Tenant-Id"],
-            "traceparent": request.headers["traceparent"],
+            "traceparent": (
+                f"00-{span_context.trace_id:032x}-{span_context.span_id:016x}-"
+                f"{int(span_context.trace_flags):02x}"
+            ),
             "idempotency_key": request.headers["Idempotency-Key"],
         }
 
@@ -66,7 +80,7 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
         return {"status": "live"}
 
     @app.get("/health/ready")
-    def ready(
+    async def ready(
         configuration: Annotated[Settings, Depends(settings_provider)],
     ) -> dict[str, str]:
         if configuration.embedding_provider == "gemini":
@@ -84,6 +98,9 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
             **provider_requirements,
             "PINECONE_API_KEY": configuration.pinecone_api_key,
             "PINECONE_INDEX_NAME": configuration.pinecone_index_name,
+            "PINECONE_INDEX_EMBEDDING_IDENTITY": configuration.pinecone_index_embedding_identity,
+            "EMBEDDING_DIMENSION": configuration.embedding_dimension,
+            "EMBEDDING_CONFIG_VERSION": configuration.embedding_config_version,
             "AGENT_RUNTIME_TO_RAG_TOKEN": configuration.agent_runtime_to_rag_token,
             "DOTNET_WORKER_TO_RAG_TOKEN": configuration.dotnet_worker_to_rag_token,
         }
@@ -95,19 +112,45 @@ def create_app(settings_provider: Callable[[], Settings] = get_settings) -> Fast
                 status_code=503,
                 detail={"status": "not_ready", "missing_configuration": missing},
             )
+        if configuration.active_embedding_identity != configuration.pinecone_index_embedding_identity:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "status": "not_ready",
+                    "embedding_identity_mismatch": {
+                        "active": configuration.active_embedding_identity,
+                        "pinecone_index": configuration.pinecone_index_embedding_identity,
+                    },
+                },
+            )
+        client_factory = pinecone_client_factory or (
+            lambda: httpx.AsyncClient(timeout=10.0)
+        )
+        try:
+            async with client_factory() as client:
+                await validate_pinecone_index(configuration, client)
+        except PineconeIndexValidationError as error:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "not_ready", "index_validation": str(error)},
+            ) from error
         return {
             "status": "configured",
             "embedding_provider": configuration.embedding_provider,
             "embedding_model": configuration.active_embedding_model or "",
-            "external_connectivity": "not_checked",
+            "embedding_dimension": str(configuration.embedding_dimension),
+            "embedding_identity": configuration.active_embedding_identity or "",
+            "external_connectivity": "checked",
         }
 
     return app
 
 
-def _is_configured(value: str | SecretStr | None) -> bool:
+def _is_configured(value: str | SecretStr | int | None) -> bool:
     if isinstance(value, SecretStr):
         return bool(value.get_secret_value().strip())
+    if isinstance(value, int):
+        return value > 0
     return bool(value and value.strip())
 
 

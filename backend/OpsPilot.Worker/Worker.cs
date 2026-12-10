@@ -1,6 +1,6 @@
 namespace OpsPilot.Worker;
 
-using Microsoft.Data.SqlClient;
+using System.Diagnostics;
 using System.Net.Http.Headers;
 
 public class Worker(
@@ -8,12 +8,16 @@ public class Worker(
     IConfiguration configuration,
     IHttpClientFactory httpClientFactory) : BackgroundService
 {
+    private static readonly ActivitySource ActivitySource = new("OpsPilot.Worker");
+    private const int MaxAttempts = 5;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var connectionString = configuration.GetConnectionString("Default");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             logger.LogWarning("Outbox dispatch is disabled: ConnectionStrings:Default is missing.");
+            connectionString = null;
         }
 
         while (!stoppingToken.IsCancellationRequested)
@@ -24,6 +28,7 @@ public class Worker(
                 {
                     await DispatchOneBatchAsync(connectionString, stoppingToken);
                 }
+                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -33,77 +38,62 @@ public class Worker(
             {
                 logger.LogError(exception, "Outbox dispatch failed; retrying after the polling interval.");
             }
-            await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
         }
     }
 
     private async Task DispatchOneBatchAsync(string connectionString, CancellationToken cancellationToken)
     {
-        await using var connection = new SqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
-
-        var owner = Environment.MachineName + ":" + Environment.ProcessId;
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            ;WITH next_message AS (
-                SELECT TOP (10) *
-                FROM messaging.OutboxMessages WITH (UPDLOCK, READPAST)
-                WHERE Status IN (0, 1)
-                  AND AvailableAtUtc <= SYSUTCDATETIME()
-                  AND (LeaseExpiresAtUtc IS NULL OR LeaseExpiresAtUtc <= SYSUTCDATETIME())
-                  AND Attempts <= 5
-                ORDER BY CreatedAtUtc
-            )
-            UPDATE next_message
-            SET Status = 1,
-                LockOwner = @Owner,
-                LeaseExpiresAtUtc = DATEADD(MINUTE, 5, SYSUTCDATETIME()),
-                Attempts = Attempts + 1
-            OUTPUT inserted.Id, inserted.TenantId, inserted.Type, inserted.PayloadJson,
-                   inserted.CorrelationId, inserted.TraceParent, inserted.Attempts;
-            """;
-        command.Parameters.AddWithValue("@Owner", owner);
-
-        var messages = new List<(Guid Id, Guid TenantId, string Type, string Payload, string CorrelationId, string TraceParent, int Attempts)>();
-        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
-        {
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                messages.Add((
-                    reader.GetGuid(0),
-                    reader.GetGuid(1),
-                    reader.GetString(2),
-                    reader.GetString(3),
-                    reader.GetString(4),
-                    reader.GetString(5),
-                    reader.GetInt32(6)));
-            }
-        }
-        await transaction.CommitAsync(cancellationToken);
+        var store = new SqlOutboxStore(connectionString);
+        var owner = $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}";
+        var messages = await store.ClaimBatchAsync(
+            owner,
+            batchSize: 10,
+            maxAttempts: MaxAttempts,
+            leaseDuration: TimeSpan.FromMinutes(5),
+            cancellationToken);
 
         foreach (var message in messages)
         {
-            await DeliverAsync(connectionString, message, cancellationToken);
+            await DeliverAsync(store, owner, message, cancellationToken);
         }
     }
 
     private async Task DeliverAsync(
-        string connectionString,
-        (Guid Id, Guid TenantId, string Type, string Payload, string CorrelationId, string TraceParent, int Attempts) message,
+        SqlOutboxStore store,
+        string owner,
+        OutboxDispatchMessage message,
         CancellationToken cancellationToken)
     {
-        var ragUrl = configuration["Integrations:RagBaseUrl"] ?? configuration["RAG_SERVICE_URL"];
-        var ragToken = configuration["ServiceTokens:DotNetWorkerToRag"] ?? configuration["DOTNET_WORKER_TO_RAG_TOKEN"];
+        var parentContext = default(ActivityContext);
+        if (!ActivityContext.TryParse(message.TraceParent, null, out parentContext))
+        {
+            logger.LogWarning("Outbox message {MessageId} has an invalid trace parent.", message.Id);
+        }
+
+        using var activity = ActivitySource.StartActivity(
+            "outbox.deliver",
+            ActivityKind.Consumer,
+            parentContext);
+        activity?.SetTag("messaging.system", "sqlserver");
+        activity?.SetTag("messaging.operation", "process");
+        activity?.SetTag("messaging.message.id", message.Id);
+        activity?.SetTag("messaging.destination.name", message.Type);
+        activity?.SetTag("tenant.id", message.TenantId);
+        activity?.SetTag("messaging.message.attempt", message.Attempts);
+
         if (message.Type != "Diagnostics.Ping")
         {
-            await MarkDeadLetterAsync(connectionString, message.Id, "Unknown message type", cancellationToken);
+            await MarkDeadLetterAsync(store, owner, message, "Unknown message type", cancellationToken);
+            activity?.SetStatus(ActivityStatusCode.Error, "Unknown message type");
             return;
         }
+
+        var ragUrl = configuration["Integrations:RagBaseUrl"] ?? configuration["RAG_SERVICE_URL"];
+        var ragToken = configuration["ServiceTokens:DotNetWorkerToRag"] ?? configuration["DOTNET_WORKER_TO_RAG_TOKEN"];
         if (string.IsNullOrWhiteSpace(ragUrl) || string.IsNullOrWhiteSpace(ragToken))
         {
-            await MarkRetryAsync(connectionString, message, "RAG integration configuration is missing", cancellationToken);
+            await MarkRetryAsync(store, owner, message, "RAG integration configuration is missing", cancellationToken);
+            activity?.SetStatus(ActivityStatusCode.Error, "RAG integration configuration is missing");
             return;
         }
 
@@ -118,73 +108,67 @@ public class Worker(
             request.Headers.Add("X-Correlation-Id", message.CorrelationId);
             request.Headers.Add("X-Request-Id", message.Id.ToString());
             request.Headers.Add("X-Tenant-Id", message.TenantId.ToString());
-            request.Headers.Add("traceparent", message.TraceParent);
+            request.Headers.TryAddWithoutValidation(
+                "traceparent",
+                Activity.Current?.Id ?? message.TraceParent);
             request.Headers.Add("Idempotency-Key", message.Id.ToString());
             request.Content = new StringContent(message.Payload, System.Text.Encoding.UTF8, "application/json");
 
             using var response = await client.SendAsync(request, cancellationToken);
             if (response.IsSuccessStatusCode)
-                await MarkSucceededAsync(connectionString, message.Id, cancellationToken);
+            {
+                if (!await store.MarkSucceededAsync(message.Id, owner, cancellationToken))
+                    logger.LogWarning("Outbox message {MessageId} completion was rejected because its lease is no longer owned.", message.Id);
+            }
             else
-                await MarkRetryAsync(connectionString, message, $"RAG returned {(int)response.StatusCode}", cancellationToken);
+            {
+                var error = $"RAG returned {(int)response.StatusCode}";
+                await MarkRetryAsync(store, owner, message, error, cancellationToken);
+                activity?.SetStatus(ActivityStatusCode.Error, error);
+            }
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        catch (HttpRequestException exception)
         {
-            await MarkRetryAsync(connectionString, message, exception.GetType().Name, cancellationToken);
+            await MarkRetryAsync(store, owner, message, exception.GetType().Name, cancellationToken);
+            activity?.SetStatus(ActivityStatusCode.Error, exception.GetType().Name);
         }
-    }
-
-    private async Task MarkSucceededAsync(string connectionString, Guid id, CancellationToken cancellationToken)
-    {
-        await UpdateOutboxAsync(connectionString, id, 2, null, cancellationToken);
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            await MarkRetryAsync(store, owner, message, "Request timed out", cancellationToken);
+            activity?.SetStatus(ActivityStatusCode.Error, "Request timed out");
+        }
     }
 
     private async Task MarkRetryAsync(
-        string connectionString,
-        (Guid Id, Guid TenantId, string Type, string Payload, string CorrelationId, string TraceParent, int Attempts) message,
+        SqlOutboxStore store,
+        string owner,
+        OutboxDispatchMessage message,
         string error,
         CancellationToken cancellationToken)
     {
-        if (message.Attempts >= 5)
-        {
-            await MarkDeadLetterAsync(connectionString, message.Id, error, cancellationToken);
-            return;
-        }
         var exponentialDelay = Math.Min(300, Math.Pow(2, message.Attempts) * 5);
         var jitter = Random.Shared.Next(0, 1001) / 1000d;
         var delaySeconds = exponentialDelay * (0.8 + (jitter * 0.4));
-        await UpdateOutboxAsync(connectionString, message.Id, 0, error, cancellationToken, TimeSpan.FromSeconds(delaySeconds));
+        if (!await store.MarkFailedAsync(
+                message,
+                owner,
+                error,
+                TimeSpan.FromSeconds(delaySeconds),
+                MaxAttempts,
+                cancellationToken))
+        {
+            logger.LogWarning("Outbox message {MessageId} retry was rejected because its lease is no longer owned.", message.Id);
+        }
     }
 
-    private async Task MarkDeadLetterAsync(string connectionString, Guid id, string error, CancellationToken cancellationToken)
+    private async Task MarkDeadLetterAsync(
+        SqlOutboxStore store,
+        string owner,
+        OutboxDispatchMessage message,
+        string error,
+        CancellationToken cancellationToken)
     {
-        await UpdateOutboxAsync(connectionString, id, 3, error, cancellationToken);
-    }
-
-    private static async Task UpdateOutboxAsync(
-        string connectionString,
-        Guid id,
-        int status,
-        string? error,
-        CancellationToken cancellationToken,
-        TimeSpan? retryDelay = null)
-    {
-        await using var connection = new SqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE messaging.OutboxMessages
-            SET Status = @Status,
-                AvailableAtUtc = CASE WHEN @Status = 0 THEN DATEADD(SECOND, @DelaySeconds, SYSUTCDATETIME()) ELSE AvailableAtUtc END,
-                LeaseExpiresAtUtc = NULL,
-                LockOwner = NULL,
-                LastError = @Error
-            WHERE Id = @Id;
-            """;
-        command.Parameters.AddWithValue("@Status", status);
-        command.Parameters.AddWithValue("@Error", (object?)error ?? DBNull.Value);
-        command.Parameters.AddWithValue("@Id", id);
-        command.Parameters.AddWithValue("@DelaySeconds", retryDelay?.TotalSeconds ?? 0);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        if (!await store.MarkDeadLetterAsync(message.Id, owner, error, cancellationToken))
+            logger.LogWarning("Outbox message {MessageId} dead-letter update was rejected because its lease is no longer owned.", message.Id);
     }
 }

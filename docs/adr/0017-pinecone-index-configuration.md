@@ -30,8 +30,9 @@ still open.
 - An explicit, idempotent RAG provisioning command creates the index after
   the identity's dimension and metric are validated. Services never create
   indexes at runtime.
-- At startup, the RAG service compares the index's dimension and metric with
-  the configured identity and refuses to index or search on a mismatch.
+- The RAG readiness check describes the configured index and refuses readiness
+  unless it is ready and its dense-vector dimension and metric match the
+  configured identity. The runtime never provisions or mutates indexes.
 - Identity change: provision the new identity's index, re-index every
   document into it while search stays on the current index, switch search,
   then retire the old index.
@@ -45,5 +46,7 @@ still open.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 2 dimension-mismatch and
-cross-tenant retrieval tests.
+The RAG readiness check and non-destructive provisioner verify the configured
+index name, readiness, dense-vector dimension, and cosine metric. Automated
+tests cover a mismatched dimension; live account validation and the temporary
+upsert/delete round trip remain external acceptance checks.

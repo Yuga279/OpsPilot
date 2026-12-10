@@ -28,6 +28,34 @@ jobs:
           Get-Content contracts/internal/opspilot-rag.v1.json | ConvertFrom-Json | Out-Null
           Get-Content contracts/internal/opspilot-agent-runtime.v1.json | ConvertFrom-Json | Out-Null
 
+  outbox-integration:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: "Local_test_Only!42"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Local_test_Only!42' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 30s
+    env:
+      OPSPILOT_TEST_SQL_CONNECTION: "Server=localhost,1433;Database=master;User Id=sa;Password=Local_test_Only!42;Encrypt=False;TrustServerCertificate=True"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - name: Restore
+        run: dotnet restore backend/OpsPilot.Tests/OpsPilot.Tests.csproj
+      - name: Run SQL outbox integration tests
+        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests"
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -64,4 +92,4 @@ jobs:
         working-directory: ai-platform
         run: |
           uv sync --locked --package opspilot-rag-service
-          uv run --locked --package opspilot-rag-service pytest rag-service/tests
+          uv run --locked --package opspilot-rag-service python -m pytest rag-service/tests

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -36,6 +37,9 @@ public sealed class DiagnosticsOutboxTests
             }
         };
         controller.Request.Headers["X-Correlation-Id"] = "correlation-123";
+        using var requestActivity = new Activity("api.diagnostics")
+            .SetIdFormat(ActivityIdFormat.W3C);
+        requestActivity.Start();
 
         var action = await controller.Ping(CancellationToken.None);
 
@@ -49,6 +53,7 @@ public sealed class DiagnosticsOutboxTests
         Assert.Equal(OutboxStatus.Pending, message.Status);
         Assert.Equal(audit.ResourceId, message.Id.ToString());
         Assert.Equal("correlation-123", message.CorrelationId);
+        Assert.Equal(requestActivity.Id, message.TraceParent);
         Assert.Equal(occurredAt, message.CreatedAtUtc);
         Assert.Equal(occurredAt, message.AvailableAtUtc);
     }

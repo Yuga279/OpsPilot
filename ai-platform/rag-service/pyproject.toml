@@ -8,13 +8,16 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115,<1.0",
+    "httpx>=0.28.1,<1.0",
+    "opentelemetry-exporter-otlp>=1.30,<2.0",
+    "opentelemetry-instrumentation-fastapi>=0.51b0,<1.0",
+    "opentelemetry-sdk>=1.30,<2.0",
     "pydantic-settings>=2.7,<3.0",
     "uvicorn[standard]>=0.34,<1.0",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1,<1.0",
     "pytest>=8.3,<9.0",
 ]
 

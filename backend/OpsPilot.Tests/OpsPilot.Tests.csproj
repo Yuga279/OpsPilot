@@ -25,6 +25,7 @@
     <ProjectReference Include="..\OpsPilot.Application\OpsPilot.Application.csproj" />
     <ProjectReference Include="..\OpsPilot.Domain\OpsPilot.Domain.csproj" />
     <ProjectReference Include="..\OpsPilot.Infrastructure\OpsPilot.Infrastructure.csproj" />
+    <ProjectReference Include="..\OpsPilot.Worker\OpsPilot.Worker.csproj" />
   </ItemGroup>
 
 </Project>

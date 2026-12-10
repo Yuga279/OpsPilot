@@ -8,8 +8,25 @@ using OpsPilot.Infrastructure;
 using OpsPilot.Infrastructure.Persistence;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Api.Authorization;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var telemetryEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("opspilot-api"))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddSource("OpsPilot.Api");
+        if (!string.IsNullOrWhiteSpace(telemetryEndpoint))
+            tracing.AddOtlpExporter(options => options.Endpoint = new Uri(telemetryEndpoint, UriKind.Absolute));
+        else if (builder.Environment.IsDevelopment())
+            tracing.AddConsoleExporter();
+    });
 
 var devAuthEnabled = builder.Configuration.GetValue<bool>("DevAuth:Enabled");
 if (devAuthEnabled && !builder.Environment.IsDevelopment())
