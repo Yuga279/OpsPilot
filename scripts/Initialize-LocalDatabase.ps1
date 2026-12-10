@@ -18,7 +18,8 @@ if ($LASTEXITCODE -ne 0) {
 $migrations = Get-ChildItem -Path (Join-Path $PSScriptRoot "..\infrastructure\sql") -Filter '*.sql' |
     Sort-Object Name
 foreach ($migration in $migrations) {
-    & $sqlcmd.Source -S $Server -d $Database -E -b -i $migration.FullName
+    # -I turns on QUOTED_IDENTIFIER, which filtered indexes require.
+    & $sqlcmd.Source -S $Server -d $Database -E -b -I -i $migration.FullName
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to apply schema migration '$($migration.Name)' to database '$Database'."
     }

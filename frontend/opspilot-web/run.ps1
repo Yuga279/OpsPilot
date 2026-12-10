@@ -28,7 +28,7 @@ if (-not (Test-Path -LiteralPath $viteEntryPoint -PathType Leaf)) {
 
 Push-Location $PSScriptRoot
 try {
-    npm run dev -- --host 127.0.0.1 --port $ports.Frontend
+    npm run dev -- --host localhost --port $ports.Frontend
     if ($LASTEXITCODE -ne 0) {
         throw "Frontend dev server exited with code $LASTEXITCODE."
     }

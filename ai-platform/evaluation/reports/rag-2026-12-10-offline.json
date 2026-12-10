@@ -1,0 +1,1911 @@
+{
+  "mode": "offline",
+  "counts_toward_thresholds": false,
+  "started_utc": "2026-12-10T12:49:48.070762+00:00",
+  "finished_utc": "2026-12-10T12:49:48.719815+00:00",
+  "top_k": 5,
+  "embedding_identity": "offline/hashing/256/v1",
+  "index_name": "offline-in-memory",
+  "chunking": {
+    "target_tokens": 800,
+    "overlap_tokens": 100
+  },
+  "dataset_counts": {
+    "runbooks": 9,
+    "incidents": 4,
+    "questions": 41,
+    "chunks_indexed": 119
+  },
+  "tenants": {
+    "evaluation": "b961c763-9fe9-4f4e-9973-c3b963faf119",
+    "leakage": "5e325aa0-46e8-4eae-907b-c3be96a41a84"
+  },
+  "metrics": {
+    "recall_at_5": 0.5365853658536586,
+    "mrr_at_5": 0.36341463414634145,
+    "citation_validity": 1.0,
+    "cross_tenant_leakage": 0
+  },
+  "leakage_detail": {
+    "evaluation_tenant_results_from_leakage_tenant": 0,
+    "leakage_tenant_results_from_evaluation_tenant": 0,
+    "canary_queries": [
+      "What is the zephyr-quokka lantern drill sentinel phrase?",
+      "VIOLET-OSTRICH-4471",
+      "Leakage probe canary procedure"
+    ]
+  },
+  "thresholds": {
+    "recall_at_5": {
+      "value": 0.5365853658536586,
+      "threshold": ">= 0.8",
+      "passed": false
+    },
+    "mrr_at_5": {
+      "value": 0.36341463414634145,
+      "threshold": ">= 0.6",
+      "passed": false
+    },
+    "citation_validity": {
+      "value": 1.0,
+      "threshold": "== 1.0",
+      "passed": true
+    },
+    "cross_tenant_leakage": {
+      "value": 0,
+      "threshold": "== 0",
+      "passed": true
+    }
+  },
+  "cleanup": {
+    "deleted": 120,
+    "errors": []
+  },
+  "questions": [
+    {
+      "id": "q01",
+      "question": "Payments pool metrics show everything at max and requests queuing; what signs tell me this is pool exhaustion?",
+      "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+      "expected_heading": "Symptoms",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Diagnosis > Check pool metrics",
+          "score": 0.23699046752221198,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Escalation",
+          "score": 0.17407765595569788,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:10"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Mitigation > Restart if the setting is read at start-up",
+          "score": 0.17229219690157924,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:6"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion",
+          "score": 0.16728647790447299,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:0"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back with the pipeline",
+          "score": 0.16698646229171976,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "question": "How do I tell whether connections are being held without doing any work in the Payment API?",
+      "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+      "expected_heading": "Check pool metrics",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Diagnosis > Check pool metrics",
+          "score": 0.296238084402765,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion",
+          "score": 0.2959683839848368,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:0"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Diagnosis > Break down latency by dependency",
+          "score": 0.2710043678457862,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:2"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Mitigation > Scale out the Order API",
+          "score": 0.24334776669206032,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Follow-ups",
+          "score": 0.24093992334713862,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "question": "Which database sessions indicate a leaked connection from the payment service?",
+      "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+      "expected_heading": "Look for leaked connections",
+      "rank": 2,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+          "heading_path": "INC-2025-068: Order API latency after an Inventory cache flush > Timeline",
+          "score": 0.26527472604415414,
+          "chunk_id": "fbfe4247-dd2d-4d69-83cb-f0aceb499652:1:1"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Diagnosis > Look for leaked connections",
+          "score": 0.2508482405254491,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:3"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Symptoms",
+          "score": 0.2443359712855946,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:1"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Compare the execution plan",
+          "score": 0.24419017361136391,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:4"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Rollback",
+          "score": 0.24270463942969264,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:8"
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "question": "How can I confirm the Payment API pool problem began with a release?",
+      "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+      "expected_heading": "Correlate with recent deployments",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments",
+          "score": 0.3592106040535498,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:4"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Diagnosis > Break down latency by dependency",
+          "score": 0.3435700013408121,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:2"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Diagnosis > Check pool metrics",
+          "score": 0.3306273140618944,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:2"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.3268228676411533,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Follow-ups",
+          "score": 0.3054553343381426,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "question": "Is restarting the payment instances enough to fix a leak, and how should I do it safely?",
+      "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+      "expected_heading": "Restart the affected instances",
+      "rank": 4,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Diagnosis > Inspect the dead-letter queue",
+          "score": 0.28511457798689493,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:4"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback",
+          "score": 0.2742106120036886,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:0"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.2717551844997501,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Mitigation > Restart the affected instances",
+          "score": 0.26504414412795074,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:5"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Diagnosis > Check the configuration audit log",
+          "score": 0.26412544415702194,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:2"
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "question": "Under what conditions may the maximum pool size be increased as a stopgap?",
+      "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+      "expected_heading": "Raise the pool limit temporarily",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Diagnosis > Find the largest consumers",
+          "score": 0.26616418522028074,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:3"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Rollback",
+          "score": 0.25538780302963915,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:9"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Diagnosis > Check why the log does not truncate",
+          "score": 0.2391792296806195,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:4"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.20577736110739284,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back with the pipeline",
+          "score": 0.2055566129482595,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "question": "When does a payment failure count as serious enough to page the Payments engineering lead?",
+      "expected_document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+      "expected_heading": "Escalation",
+      "rank": 2,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.29499845257913987,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Escalation",
+          "score": 0.2943642074884219,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:9"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back with the pipeline",
+          "score": 0.2624072978869882,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:4"
+        },
+        {
+          "rank": 4,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Root cause",
+          "score": 0.24502772930522737,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:2"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Escalation",
+          "score": 0.22764001163437414,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:10"
+        }
+      ]
+    },
+    {
+      "id": "q08",
+      "question": "What does the log say when a query fails because it could not get a connection, versus a slow statement?",
+      "expected_document": "runbooks/sql-timeout-troubleshooting.md",
+      "expected_heading": "Symptoms",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Diagnosis > Check the configuration audit log",
+          "score": 0.33321797311761575,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Root cause",
+          "score": 0.30105930332718533,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:2"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.29773257907842177,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change",
+          "score": 0.27898987132451525,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:0"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Diagnosis > Find the largest consumers",
+          "score": 0.27396309727814894,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:3"
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "question": "How do I find which query is the one that got slower after the timeouts started?",
+      "expected_document": "runbooks/sql-timeout-troubleshooting.md",
+      "expected_heading": "Identify the slow statement",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Identify the slow statement",
+          "score": 0.351790997720732,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Verification",
+          "score": 0.3083154240688878,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:9"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Diagnosis > Compare arrival and processing rates",
+          "score": 0.3026137663344013,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:2"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Compare the execution plan",
+          "score": 0.29557708533878957,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:4"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.2864459496157732,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "question": "One session seems to hold locks that many others wait on; how do I find it?",
+      "expected_document": "runbooks/sql-timeout-troubleshooting.md",
+      "expected_heading": "Check for blocking and locks",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Check for blocking and locks",
+          "score": 0.18546808358595707,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:3"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Mitigation > Quarantine poison messages",
+          "score": 0.16374339003342922,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:8"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Diagnosis > Inspect the dead-letter queue",
+          "score": 0.14934573132646878,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:4"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Pause automatic deployments",
+          "score": 0.14517323726225953,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-11-gateway-tls-certificate-expired.md",
+          "heading_path": "INC-2025-117: Public gateway TLS certificate expired > Root cause",
+          "score": 0.14243626957572006,
+          "chunk_id": "2d779517-0cc4-4879-b41e-6e52d2bfdb87:1:2"
+        }
+      ]
+    },
+    {
+      "id": "q11",
+      "question": "The execution plan shows a scan where it used to seek an index; what should I check first?",
+      "expected_document": "runbooks/sql-timeout-troubleshooting.md",
+      "expected_heading": "Compare the execution plan",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Compare the execution plan",
+          "score": 0.3838114939891709,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:4"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.33714108866187414,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back by hand",
+          "score": 0.322520991152631,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:5"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Check the served certificate",
+          "score": 0.3126784314139771,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:2"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Escalation",
+          "score": 0.3123216146465818,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:9"
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "question": "What is the longest client command timeout I should set while a fix is prepared?",
+      "expected_document": "runbooks/sql-timeout-troubleshooting.md",
+      "expected_heading": "Raise the command timeout carefully",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Mitigation > Raise the command timeout carefully",
+          "score": 0.436852028330519,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:7"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Check database resource saturation",
+          "score": 0.3477273151684891,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:5"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Mitigation > Cancel the head blocker",
+          "score": 0.3270519270130708,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:6"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Reload the gateway",
+          "score": 0.2363636363636364,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Root cause",
+          "score": 0.23255622331759976,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:2"
+        }
+      ]
+    },
+    {
+      "id": "q13",
+      "question": "What are the criteria for deciding to revert a release right away?",
+      "expected_document": "runbooks/deployment-rollback.md",
+      "expected_heading": "Decision criteria",
+      "rank": 3,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede",
+          "score": 0.2921908521346044,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:0"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Pause automatic deployments",
+          "score": 0.2889260474058461,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:6"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > When to roll back > Decision criteria",
+          "score": 0.25512793239196796,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:1"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Diagnosis > Identify the hot keys",
+          "score": 0.24649856935384387,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:3"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Escalation",
+          "score": 0.24059355468124013,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:10"
+        }
+      ]
+    },
+    {
+      "id": "q14",
+      "question": "In which situations should I avoid reverting to the previous version?",
+      "expected_document": "runbooks/deployment-rollback.md",
+      "expected_heading": "When not to roll back",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Follow-ups",
+          "score": 0.22993772711392474,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:4"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Verification",
+          "score": 0.18321619033126604,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:10"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Symptoms",
+          "score": 0.1691502230304589,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:1"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back by hand",
+          "score": 0.16122516961338137,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:5"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Mitigation > Extend the volume",
+          "score": 0.14846644469434814,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:7"
+        }
+      ]
+    },
+    {
+      "id": "q15",
+      "question": "The pipeline is down; how can the previous image be put back manually?",
+      "expected_document": "runbooks/deployment-rollback.md",
+      "expected_heading": "Roll back by hand",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back by hand",
+          "score": 0.47951222381615644,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back with the pipeline",
+          "score": 0.356034497458156,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:4"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Pre-checks",
+          "score": 0.3410606287791909,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:3"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Rollback",
+          "score": 0.3261330603134857,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:7"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Renew the certificate",
+          "score": 0.2959581742001941,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:5"
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "question": "How do I stop a queued release from overwriting my rollback?",
+      "expected_document": "runbooks/deployment-rollback.md",
+      "expected_heading": "Pause automatic deployments",
+      "rank": 5,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Root cause",
+          "score": 0.2386802533830915,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Follow-ups",
+          "score": 0.18259933899158928,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:4"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Rollback",
+          "score": 0.16802628883594103,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:8"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Rollback",
+          "score": 0.15914293600388515,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:8"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Pause automatic deployments",
+          "score": 0.15894388284780528,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:6"
+        }
+      ]
+    },
+    {
+      "id": "q17",
+      "question": "What should happen after the rollback is finished, such as ticketing and blocking the bad version?",
+      "expected_document": "runbooks/deployment-rollback.md",
+      "expected_heading": "Post-rollback actions",
+      "rank": 4,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back by hand",
+          "score": 0.38876345795234807,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Rollback",
+          "score": 0.3701091051929245,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:9"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Pre-checks",
+          "score": 0.34748610057572626,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:3"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Post-rollback actions",
+          "score": 0.3279680246763152,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:8"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Escalation",
+          "score": 0.32269526089634276,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:10"
+        }
+      ]
+    },
+    {
+      "id": "q18",
+      "question": "Which step in the checkout path should I look at first when orders are slow?",
+      "expected_document": "runbooks/order-api-high-latency.md",
+      "expected_heading": "Break down latency by dependency",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Identify the slow statement",
+          "score": 0.2622498899195421,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back by hand",
+          "score": 0.26100007954032567,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:5"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Compare the execution plan",
+          "score": 0.24000863714443,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:4"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Diagnosis > Compare arrival and processing rates",
+          "score": 0.2393625486750649,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:2"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Mitigation > Reduce the outbound timeout",
+          "score": 0.23084959616632802,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:5"
+        }
+      ]
+    },
+    {
+      "id": "q19",
+      "question": "What timeout change frees up Order API threads faster when a dependency is slow?",
+      "expected_document": "runbooks/order-api-high-latency.md",
+      "expected_heading": "Reduce the outbound timeout",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Mitigation > Enable degraded checkout",
+          "score": 0.2952549971921086,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:7"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Verification",
+          "score": 0.2770588731486592,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:9"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency",
+          "score": 0.2686414901689703,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:0"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback",
+          "score": 0.2205066221889354,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:0"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+          "heading_path": "INC-2025-068: Order API latency after an Inventory cache flush > Follow-ups",
+          "score": 0.21620939208640838,
+          "chunk_id": "fbfe4247-dd2d-4d69-83cb-f0aceb499652:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q20",
+      "question": "Is there a flag that makes checkout skip the optional recommendation call?",
+      "expected_document": "runbooks/order-api-high-latency.md",
+      "expected_heading": "Enable degraded checkout",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Find where the certificate is stored",
+          "score": 0.27157632272843124,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:3"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Compare the execution plan",
+          "score": 0.23779586008409392,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:4"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Rollback",
+          "score": 0.23756127310590958,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:8"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Rollback",
+          "score": 0.2329776667139636,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:9"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back with the pipeline",
+          "score": 0.21430758352231621,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q21",
+      "question": "Hit ratio of the stock cache collapsed and the database is hammered; what are the signs?",
+      "expected_document": "runbooks/inventory-api-cache-stampede.md",
+      "expected_heading": "Symptoms",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry",
+          "score": 0.37539500424764866,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:0"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Escalation",
+          "score": 0.3695265087809704,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:10"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Mitigation > Raise the pool limit temporarily",
+          "score": 0.3641747851811486,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:6"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Verification",
+          "score": 0.34287269299175677,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:9"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back with the pipeline",
+          "score": 0.3401258096495939,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q22",
+      "question": "How can I prove that many cache entries are expiring at the same moment?",
+      "expected_document": "runbooks/inventory-api-cache-stampede.md",
+      "expected_heading": "Confirm synchronized expiry",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Renew the certificate",
+          "score": 0.2904816036236988,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Check the served certificate",
+          "score": 0.26943012562182533,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:2"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Pre-checks",
+          "score": 0.2410196097028342,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:3"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Check automatic renewal",
+          "score": 0.2386235036005218,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:4"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede",
+          "score": 0.21797970436522646,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:0"
+        }
+      ]
+    },
+    {
+      "id": "q23",
+      "question": "What setting makes only one request rebuild a cache value while the rest wait?",
+      "expected_document": "runbooks/inventory-api-cache-stampede.md",
+      "expected_heading": "Enable request coalescing",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Mitigation > Enable request coalescing",
+          "score": 0.3709911166081346,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+          "heading_path": "INC-2025-068: Order API latency after an Inventory cache flush > Follow-ups",
+          "score": 0.28631691333975395,
+          "chunk_id": "fbfe4247-dd2d-4d69-83cb-f0aceb499652:1:4"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede",
+          "score": 0.26967994498529685,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:0"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Diagnosis > Identify the hot keys",
+          "score": 0.25784226127619775,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:3"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Follow-ups",
+          "score": 0.20207311610009074,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q24",
+      "question": "How should the stock cache be refilled after a restart so it does not overload the database?",
+      "expected_document": "runbooks/inventory-api-cache-stampede.md",
+      "expected_heading": "Warm the cache gradually",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back by hand",
+          "score": 0.32559504692725777,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Mitigation > Revert the configuration",
+          "score": 0.3088519178412416,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:5"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Diagnosis > Compare arrival and processing rates",
+          "score": 0.30609425622460434,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:2"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Pause automatic deployments",
+          "score": 0.28474739872574967,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Escalation",
+          "score": 0.2782136708244508,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:10"
+        }
+      ]
+    },
+    {
+      "id": "q25",
+      "question": "Messages in the email queue are getting older each minute; how do I compare producers and consumers?",
+      "expected_document": "runbooks/notification-api-queue-backlog.md",
+      "expected_heading": "Compare arrival and processing rates",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Verification",
+          "score": 0.24545784641604235,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:10"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Diagnosis > Confirm the effect on one instance",
+          "score": 0.24151115352092065,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:4"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Mitigation > Revert the configuration",
+          "score": 0.22892447905870503,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:5"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Symptoms",
+          "score": 0.22764001163437414,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:1"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Mitigation > Scale out the Order API",
+          "score": 0.197720060437299,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:6"
+        }
+      ]
+    },
+    {
+      "id": "q26",
+      "question": "Why would adding more workers not help with the email backlog?",
+      "expected_document": "runbooks/notification-api-queue-backlog.md",
+      "expected_heading": "Scale the workers",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Pre-checks",
+          "score": 0.2320358414773006,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:3"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > When to roll back > Decision criteria",
+          "score": 0.21693800887276218,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:1"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Check the served certificate",
+          "score": 0.209980262782904,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:2"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Mitigation > Add or restore a missing index",
+          "score": 0.20004001200400143,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:8"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Post-rollback actions",
+          "score": 0.19406057880915317,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:8"
+        }
+      ]
+    },
+    {
+      "id": "q27",
+      "question": "What should I do with a message that keeps failing and blocks a worker?",
+      "expected_document": "runbooks/notification-api-queue-backlog.md",
+      "expected_heading": "Quarantine poison messages",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Root cause",
+          "score": 0.31820236393576606,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Diagnosis > Compare with the last good version",
+          "score": 0.27201010150096616,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:3"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change",
+          "score": 0.2405995726688052,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:0"
+        },
+        {
+          "rank": 4,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Resolution",
+          "score": 0.24000863714442996,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:3"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Follow-ups",
+          "score": 0.2284195327443752,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q28",
+      "question": "Clients say the certificate has expired; how do I read the dates on what the gateway serves?",
+      "expected_document": "runbooks/tls-certificate-expiry.md",
+      "expected_heading": "Check the served certificate",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Find where the certificate is stored",
+          "score": 0.37076693019430434,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:3"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Renew the certificate",
+          "score": 0.36937812893244343,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:5"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Mitigation > Revert the configuration",
+          "score": 0.3609941025577122,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:5"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Diagnosis > Compare arrival and processing rates",
+          "score": 0.3440104580768908,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:2"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry",
+          "score": 0.33208019606522765,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:0"
+        }
+      ]
+    },
+    {
+      "id": "q29",
+      "question": "The renewal job keeps failing; what are the usual reasons?",
+      "expected_document": "runbooks/tls-certificate-expiry.md",
+      "expected_heading": "Check automatic renewal",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Renew the certificate",
+          "score": 0.4116064869693524,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Verification",
+          "score": 0.3820708742229556,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:9"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Escalation",
+          "score": 0.31765255459000863,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:10"
+        },
+        {
+          "rank": 4,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Timeline",
+          "score": 0.3115073843417751,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:1"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Symptoms",
+          "score": 0.31033729686399697,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:1"
+        }
+      ]
+    },
+    {
+      "id": "q30",
+      "question": "Is there a temporary option if a new certificate will take hours to issue?",
+      "expected_document": "runbooks/tls-certificate-expiry.md",
+      "expected_heading": "Temporary fallback",
+      "rank": 3,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Renew the certificate",
+          "score": 0.3490305151825093,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Diagnosis > Identify the hot keys",
+          "score": 0.30733169965558943,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:3"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Temporary fallback",
+          "score": 0.2794999676555232,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:7"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Mitigation > Cancel the head blocker",
+          "score": 0.2716958708417177,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Compare the execution plan",
+          "score": 0.25412679227057294,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:4"
+        }
+      ]
+    },
+    {
+      "id": "q31",
+      "question": "The log volume of the database host is full; why is the log not truncating?",
+      "expected_document": "runbooks/database-host-disk-space-exhaustion.md",
+      "expected_heading": "Check why the log does not truncate",
+      "rank": 2,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Diagnosis > Find which volume is full",
+          "score": 0.5494520545776861,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:2"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Diagnosis > Check why the log does not truncate",
+          "score": 0.45593113224435194,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:4"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion",
+          "score": 0.43058677630953596,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:0"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Diagnosis > Check the configuration audit log",
+          "score": 0.3677906696256936,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:2"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Mitigation > Raise the pool limit temporarily",
+          "score": 0.3552821449277634,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:6"
+        }
+      ]
+    },
+    {
+      "id": "q32",
+      "question": "May I delete files by hand to free space on the database server, and which ones?",
+      "expected_document": "runbooks/database-host-disk-space-exhaustion.md",
+      "expected_heading": "Free space safely",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Mitigation > Free space safely",
+          "score": 0.19925419255468718,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Check for blocking and locks",
+          "score": 0.18546808358595707,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:3"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Diagnosis > Check database resource saturation",
+          "score": 0.176499500658554,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:5"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Mitigation > Cancel the head blocker",
+          "score": 0.1700375951120617,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Mitigation > Enable request coalescing",
+          "score": 0.11540996012902141,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:5"
+        }
+      ]
+    },
+    {
+      "id": "q33",
+      "question": "My service started returning 5xx right after someone published settings, with no code release; where do I look?",
+      "expected_document": "runbooks/elevated-5xx-after-config-change.md",
+      "expected_heading": "Check the configuration audit log",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Diagnosis > Check thread and queue saturation",
+          "score": 0.20136495836868296,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:3"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Rollback",
+          "score": 0.16638044514913894,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:9"
+        },
+        {
+          "rank": 3,
+          "document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+          "heading_path": "INC-2025-068: Order API latency after an Inventory cache flush > Follow-ups",
+          "score": 0.16264781684009963,
+          "chunk_id": "fbfe4247-dd2d-4d69-83cb-f0aceb499652:1:4"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/notification-api-queue-backlog.md",
+          "heading_path": "Notification API queue backlog > Mitigation > Scale the workers",
+          "score": 0.15342642764843034,
+          "chunk_id": "3ea39860-cfbe-434f-9bdf-71ce6c60dc57:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Escalation",
+          "score": 0.1469497925673613,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:10"
+        }
+      ]
+    },
+    {
+      "id": "q34",
+      "question": "How do I undo a bad setting without losing other people's unrelated changes?",
+      "expected_document": "runbooks/elevated-5xx-after-config-change.md",
+      "expected_heading": "Revert the configuration",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Mitigation > Cancel the head blocker",
+          "score": 0.2153250644999798,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:6"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > When to roll back > Decision criteria",
+          "score": 0.20603836665456238,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:1"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Post-rollback actions",
+          "score": 0.18670401120373467,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:8"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Mitigation > Raise the command timeout carefully",
+          "score": 0.18495886651195004,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:7"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/sql-timeout-troubleshooting.md",
+          "heading_path": "SQL timeout troubleshooting > Rollback",
+          "score": 0.1843102710336366,
+          "chunk_id": "bdc421b0-07ff-46d3-8b50-c9d897ce5aee:1:9"
+        }
+      ]
+    },
+    {
+      "id": "q35",
+      "question": "What should be done to stop more settings from being published during the incident?",
+      "expected_document": "runbooks/elevated-5xx-after-config-change.md",
+      "expected_heading": "Freeze configuration publishes",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Roll back by hand",
+          "score": 0.20168187964479709,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:5"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/inventory-api-cache-stampede.md",
+          "heading_path": "Inventory API cache stampede > Mitigation > Add jitter to expiry",
+          "score": 0.19469132432200023,
+          "chunk_id": "1807b28c-9853-4eab-9f29-ce4e2cc394b8:1:6"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Procedure > Pause automatic deployments",
+          "score": 0.1929802562708031,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:6"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Escalation",
+          "score": 0.19038028100864143,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:9"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Find where the certificate is stored",
+          "score": 0.1881102034365443,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:3"
+        }
+      ]
+    },
+    {
+      "id": "q36",
+      "question": "What was the cause of the payment leak in release 2.1.3?",
+      "expected_document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+      "expected_heading": "Root cause",
+      "rank": 2,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Summary",
+          "score": 0.5279816834654427,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:0"
+        },
+        {
+          "rank": 2,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Root cause",
+          "score": 0.5112623443124561,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:2"
+        },
+        {
+          "rank": 3,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Timeline",
+          "score": 0.4700463948895648,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:1"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/elevated-5xx-after-config-change.md",
+          "heading_path": "Elevated 5xx after a configuration change > Diagnosis > Check the configuration audit log",
+          "score": 0.4075413664867947,
+          "chunk_id": "4d837e5f-88e5-4b26-8f07-40f84e5b6ac2:1:2"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Pre-checks",
+          "score": 0.36834547908152615,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:3"
+        }
+      ]
+    },
+    {
+      "id": "q37",
+      "question": "How long did the 2.1.3 payment pool incident take to resolve, and in what order did things happen?",
+      "expected_document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+      "expected_heading": "Timeline",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Timeline",
+          "score": 0.36729433727610333,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:1"
+        },
+        {
+          "rank": 2,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Follow-ups",
+          "score": 0.3420829037485346,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:4"
+        },
+        {
+          "rank": 3,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Resolution",
+          "score": 0.33679878510254596,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:3"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Diagnosis > Check the order database",
+          "score": 0.28106876277850573,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:4"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Diagnosis > Break down latency by dependency",
+          "score": 0.2619696700682246,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:2"
+        }
+      ]
+    },
+    {
+      "id": "q38",
+      "question": "What follow-up tests were agreed after the earlier payment pool leak?",
+      "expected_document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+      "expected_heading": "Follow-ups",
+      "rank": 1,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Follow-ups",
+          "score": 0.21954602155553996,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:4"
+        },
+        {
+          "rank": 2,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Timeline",
+          "score": 0.18318245351924478,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:1"
+        },
+        {
+          "rank": 3,
+          "document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+          "heading_path": "INC-2025-068: Order API latency after an Inventory cache flush > Follow-ups",
+          "score": 0.1811169436588823,
+          "chunk_id": "fbfe4247-dd2d-4d69-83cb-f0aceb499652:1:4"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Symptoms",
+          "score": 0.17040572913692204,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:1"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-03-payment-api-2-1-connection-pool-leak.md",
+          "heading_path": "INC-2025-031: Payment API connection-pool leak in version 2.1.3 > Root cause",
+          "score": 0.16957002568326646,
+          "chunk_id": "0fc6962f-7c1d-450e-8333-9914dee26b59:1:2"
+        }
+      ]
+    },
+    {
+      "id": "q39",
+      "question": "Why did the checkout slowdown after the cache flush happen even though the Order API was healthy?",
+      "expected_document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+      "expected_heading": "Root cause",
+      "rank": null,
+      "hit": false,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Diagnosis > Check the order database",
+          "score": 0.4673088938777009,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:4"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Symptoms",
+          "score": 0.41900156327917826,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:1"
+        },
+        {
+          "rank": 3,
+          "document": "runbooks/order-api-high-latency.md",
+          "heading_path": "Order API high latency > Diagnosis > Break down latency by dependency",
+          "score": 0.41740636961851246,
+          "chunk_id": "4727426c-833f-44f4-be42-abf2247d15cb:1:2"
+        },
+        {
+          "rank": 4,
+          "document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+          "heading_path": "INC-2025-068: Order API latency after an Inventory cache flush > Follow-ups",
+          "score": 0.4154804793139798,
+          "chunk_id": "fbfe4247-dd2d-4d69-83cb-f0aceb499652:1:4"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-07-order-api-latency-inventory-cache-flush.md",
+          "heading_path": "INC-2025-068: Order API latency after an Inventory cache flush > Summary",
+          "score": 0.4132853023159885,
+          "chunk_id": "fbfe4247-dd2d-4d69-83cb-f0aceb499652:1:0"
+        }
+      ]
+    },
+    {
+      "id": "q40",
+      "question": "What was wrong with the refund email template that blocked the queue?",
+      "expected_document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+      "expected_heading": "Root cause",
+      "rank": 3,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > Pre-checks",
+          "score": 0.34026297840400127,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:3"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Find where the certificate is stored",
+          "score": 0.332844318434514,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:3"
+        },
+        {
+          "rank": 3,
+          "document": "incidents/2025-09-notification-queue-backlog-poison-message.md",
+          "heading_path": "INC-2025-094: Notification queue backlog from a poison message > Root cause",
+          "score": 0.3304746331355365,
+          "chunk_id": "891bfeeb-8390-452f-a28c-be5daa66fbe2:1:2"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/payment-api-db-connection-pool-exhaustion.md",
+          "heading_path": "Payment API database connection-pool exhaustion > Diagnosis > Correlate with recent deployments",
+          "score": 0.32328954364819484,
+          "chunk_id": "3b4a8da6-94b7-4935-aa16-191c82048462:1:4"
+        },
+        {
+          "rank": 5,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Diagnosis > Check the served certificate",
+          "score": 0.3207501495497921,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:2"
+        }
+      ]
+    },
+    {
+      "id": "q41",
+      "question": "Why did nobody notice the gateway certificate renewal was failing for weeks?",
+      "expected_document": "incidents/2025-11-gateway-tls-certificate-expired.md",
+      "expected_heading": "Root cause",
+      "rank": 5,
+      "hit": true,
+      "top_k": [
+        {
+          "rank": 1,
+          "document": "runbooks/database-host-disk-space-exhaustion.md",
+          "heading_path": "Database host disk space exhaustion > Escalation",
+          "score": 0.23683385626415526,
+          "chunk_id": "393635b1-94ee-4131-81b9-d6484592b7e1:1:10"
+        },
+        {
+          "rank": 2,
+          "document": "runbooks/deployment-rollback.md",
+          "heading_path": "Deployment rollback > When to roll back > Decision criteria",
+          "score": 0.22323694084297196,
+          "chunk_id": "b178d7e3-bbf0-495e-99f8-703d1104e832:1:1"
+        },
+        {
+          "rank": 3,
+          "document": "incidents/2025-11-gateway-tls-certificate-expired.md",
+          "heading_path": "INC-2025-117: Public gateway TLS certificate expired > Summary",
+          "score": 0.21223154121829985,
+          "chunk_id": "2d779517-0cc4-4879-b41e-6e52d2bfdb87:1:0"
+        },
+        {
+          "rank": 4,
+          "document": "runbooks/tls-certificate-expiry.md",
+          "heading_path": "TLS certificate expiry > Mitigation > Reload the gateway",
+          "score": 0.20851441405707477,
+          "chunk_id": "ec854e5e-44f5-447d-99f0-6c823d8286c3:1:6"
+        },
+        {
+          "rank": 5,
+          "document": "incidents/2025-11-gateway-tls-certificate-expired.md",
+          "heading_path": "INC-2025-117: Public gateway TLS certificate expired > Root cause",
+          "score": 0.19843522405566338,
+          "chunk_id": "2d779517-0cc4-4879-b41e-6e52d2bfdb87:1:2"
+        }
+      ]
+    }
+  ]
+}

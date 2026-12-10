@@ -27,3 +27,35 @@ and an explicit traffic cutover.
   untouched until an explicit re-index and traffic cutover.
 - Readiness verifies the configured Pinecone dense-vector dimension and metric.
   Live embedding-provider compatibility remains a separate validation gate.
+
+## Follow-up: selected identity (2026-12-10)
+
+The Phase 2 embedding identity is `gemini/gemini-embedding-2/768/v1`:
+
+| Setting | Value |
+|---|---|
+| Provider | Gemini (`EMBEDDING_PROVIDER=gemini`) |
+| Model | `gemini-embedding-2` |
+| Output dimension | 768, requested with `outputDimensionality` on every call |
+| Task types | `RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for queries |
+| Metric | cosine |
+| Configuration version | `v1` |
+| Index | `opspilot-gemini-embedding-2-768-v1`: dense, 768, cosine, AWS `us-east-1`, managed |
+
+Live validation (2026-12-10): one document call and one query call through
+the RAG service's own embedder each returned 768 values, and the index
+describe reported ready, `dense_vector`, dimension 768, metric cosine.
+
+The earlier 3072D vs 1024D mismatch is closed. 3072 is the model's full
+output when no `outputDimensionality` is requested, so that Phase 1 check most
+likely omitted it, and it was compared with the original `opspilot` index
+(1024D). The RAG service always requests the configured dimension, and this
+identity has its own index. The `opspilot` index is not used by this identity and is left
+untouched; retire it separately.
+
+Rate limits: indexing the 16-document evaluation corpus with no delay between
+calls hit Gemini HTTP 429 (`provider_rate_limited`, retryable). The worker's
+retry with backoff (ADR 0018) covers single uploads. Bulk runs such as the
+evaluation and re-index-all need pacing (`--delay` for the evaluation,
+`EMBEDDING_BATCH_DELAY_SECONDS` for the service). The account's tier and
+exact quotas are not recorded here; check them before production volumes.

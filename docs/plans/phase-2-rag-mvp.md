@@ -29,7 +29,7 @@ change.
 
 | Decision | Choice | ADR |
 |---|---|---|
-| Embedding identity | One provider, model, dimension, metric, and configuration version, chosen from the RAG candidates after live validation (ADR 0004). | Pending: [ADR 0004](../adr/0004-single-embedding-identity.md) follow-up after Phase 1 validation |
+| Embedding identity | `gemini/gemini-embedding-2/768/v1`, cosine, index `opspilot-gemini-embedding-2-768-v1`; validated live on 2026-12-10. | [ADR 0004](../adr/0004-single-embedding-identity.md) follow-up |
 | Index and namespaces | One index per embedding identity, named after it. Namespace `tenant-{tenantId}` from the trusted tenant, plus a `tenant_id` metadata filter as a second guard. | [ADR 0017](../adr/0017-pinecone-index-configuration.md) |
 | File storage | .NET stores file bytes on local disk behind a document-store interface, under a configured root outside any web root. The RAG API stores no files. | [ADR 0018](../adr/0018-document-storage-and-indexing.md) |
 | Indexing call | The worker sends the bytes and metadata to `POST /v1/index`. The call is synchronous and idempotent: vector IDs are deterministic (`{documentId}:{version}:{chunkIndex}`), so a retry overwrites instead of duplicating. The worker owns timeouts and retries. | [ADR 0018](../adr/0018-document-storage-and-indexing.md) |
@@ -157,13 +157,13 @@ transient RAG failure is retried, and a terminal failure shows its reason.
 The evaluation report shows measured results against the agreed thresholds.
 
 - [x] Decisions accepted and recorded as ADRs 0016–0020 and 0030.
-- [ ] Embedding identity recorded as an ADR 0004 follow-up.
+- [x] Embedding identity recorded as an ADR 0004 follow-up.
 - [x] Upload, list, detail, delete, and re-index work with tenant isolation
   and role checks.
 - [x] Indexing retries transient failures and records terminal ones.
 - [x] Search returns citations that resolve to `KnowledgeChunks` rows.
-- [ ] The cross-tenant retrieval test passes against Pinecone.
-- [ ] A dimension mismatch is refused (against the real index).
+- [x] The cross-tenant retrieval test passes against Pinecone.
+- [x] A dimension mismatch is refused (against the real index).
 - [x] Knowledge UI complete.
 - [ ] Datasets committed; the evaluation report meets the thresholds or
   records the gaps.

@@ -25,6 +25,7 @@ if (-not $ports.ContainsKey($PortName)) {
 $uv = Get-Command uv -ErrorAction Stop
 $serviceEnvironment = Join-Path $serviceRoot '.venv'
 $python = Join-Path $serviceEnvironment 'Scripts\python.exe'
+Remove-Item Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
 $env:UV_PROJECT_ENVIRONMENT = $serviceEnvironment
 $workspaceRoot = Join-Path $repositoryRoot 'ai-platform'
 

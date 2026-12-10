@@ -109,13 +109,13 @@ section.
 
 The five application shells, separate environment templates, local launch
 scripts, and SQL-backed API/worker health checks are present, and the
-all-app launcher check has passed. Phase 1 remains **in progress** until the
-Pinecone embedding identity is reconciled: live Gemini output is 3072D while
-the live `opspilot` index is 1024D, and provider cost constraints remain open.
-This validation gates Phase 2 only. Phase 1.1 remains **in progress** until
+all-app launcher check has passed. The Pinecone embedding identity was
+reconciled on 2026-12-10: `gemini/gemini-embedding-2/768/v1` with its own
+768D cosine index, validated live (ADR 0004 follow-up). Provider cost and
+exact quota limits remain open. Phase 1.1 remains **in progress** until
 its remote CI gate passes. Phase 1.2 platform-core implementation is in
-progress. The decisions for Phases 1.2–6 are accepted
-as ADRs 0011–0030; only the Phase 2 embedding identity is still open.
+progress. The decisions for Phases 1.2–6 are accepted as ADRs 0011–0030, and
+the Phase 2 embedding identity is recorded as the ADR 0004 follow-up.
 
 See the [Phase 1 plan](./phase-1-foundation.md) for the external validation
 gates and the [Phase 1.1 plan](./phase-1.1-architecture-hardening.md) for

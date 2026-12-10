@@ -86,9 +86,12 @@ runnable apps without starting feature implementation prematurely.
 - [x] Verify external provider connectivity separately; local readiness does
   not make network calls.
 - [x] The chosen embedding model's dimensions are checked against the provider;
-  the live Gemini embedding call returned 3072 dimensions.
-- [ ] The chosen embedding model's dimensions are checked against Pinecone
-  before indexing any vectors.
+  the live Gemini embedding call returned 3072 dimensions. On 2026-12-10,
+  calls requesting `outputDimensionality=768` returned 768 dimensions
+  (ADR 0004 follow-up).
+- [x] The chosen embedding model's dimensions are checked against Pinecone
+  before indexing any vectors: `opspilot-gemini-embedding-2-768-v1` is ready
+  with dimension 768 and metric cosine (2026-12-10).
 - [x] The Pinecone index provisioning and data-plane round trip are tested once;
   the live `opspilot` index is Ready, document upsert and cleanup pass, and
   the Gemini 3072D output is incompatible with the current 1024D index identity.
