@@ -53,8 +53,8 @@ jobs:
           dotnet-version: 10.0.405
       - name: Restore
         run: dotnet restore backend/OpsPilot.Tests/OpsPilot.Tests.csproj
-      - name: Run SQL outbox integration tests
-        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests"
+      - name: Run SQL Server integration tests
+        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests"
 
   frontend:
     runs-on: ubuntu-latest
@@ -70,7 +70,10 @@ jobs:
           cache-dependency-path: frontend/opspilot-web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
+        env:
+          VITE_API_BASE_URL: http://localhost:5270
 
   python:
     runs-on: ubuntu-latest
@@ -93,3 +96,9 @@ jobs:
         run: |
           uv sync --locked --package opspilot-rag-service
           uv run --locked --package opspilot-rag-service python -m pytest rag-service/tests
+      - name: Test RAG evaluation metrics and datasets
+        working-directory: ai-platform
+        run: uv run --locked --package opspilot-rag-service python -m pytest evaluation/rag/tests
+      - name: Verify RAG contract snapshot
+        working-directory: ai-platform
+        run: uv run --locked --package opspilot-rag-service python rag-service/scripts/export_openapi.py --check

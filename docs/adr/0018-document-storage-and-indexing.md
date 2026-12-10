@@ -49,5 +49,11 @@ retryable dispatch.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 2 tests for transient retry,
-terminal failure, and one vector per chunk after a retried call.
+Phase 2 (2026-12-10), automated with fake providers:
+`KnowledgeWorkerHandlerTests` covers transient retry, the final-attempt
+failure, terminal failure, stale-vector cleanup on re-index, and deletion by
+exact ID; `test_a_retried_index_call_leaves_exactly_one_vector_per_chunk`
+covers idempotent indexing. Files are stored by `LocalDiskDocumentStore`
+under `DocumentStorage__Root` (default `%LOCALAPPDATA%\OpsPilot\documents`),
+which rejects keys that resolve outside the root. Not yet run against the
+real providers.

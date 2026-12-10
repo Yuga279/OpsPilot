@@ -1,7 +1,13 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+using OpsPilot.Application.Knowledge;
 using OpsPilot.Infrastructure;
+using OpsPilot.Infrastructure.Knowledge;
+using OpsPilot.Infrastructure.Persistence;
+using OpsPilot.Integrations.Rag;
 using OpsPilot.Worker;
+using OpsPilot.Worker.Knowledge;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -23,6 +29,27 @@ builder.Services.AddOpenTelemetry()
 
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton(TimeProvider.System);
+
+// Knowledge indexing handlers (ADR 0018). The worker never changes schema (ADR 0010).
+var connectionString = builder.Configuration.GetConnectionString("Default");
+if (!string.IsNullOrWhiteSpace(connectionString))
+{
+    builder.Services.AddSingleton(new DbContextOptionsBuilder<OpsPilotDbContext>().UseSqlServer(connectionString).Options);
+    builder.Services.AddSingleton<ITenantDbContextFactory, TenantDbContextFactory>();
+    builder.Services.AddSingleton<IDocumentStore>(new LocalDiskDocumentStore(LocalDiskDocumentStore.ResolveRoot(builder.Configuration)));
+    builder.Services.AddSingleton(new RagClientOptions
+    {
+        BaseUrl = builder.Configuration["Integrations:RagBaseUrl"] ?? builder.Configuration["RAG_SERVICE_URL"],
+        Token = builder.Configuration["ServiceTokens:DotNetWorkerToRag"] ?? builder.Configuration["DOTNET_WORKER_TO_RAG_TOKEN"],
+        ServiceName = "dotnet-worker",
+    });
+    var indexTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Integrations:RagIndexTimeoutSeconds", 120));
+    builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout = indexTimeout);
+    builder.Services.AddScoped<IOutboxMessageHandler, IndexDocumentHandler>();
+    builder.Services.AddScoped<IOutboxMessageHandler, ReindexDocumentHandler>();
+    builder.Services.AddScoped<IOutboxMessageHandler, DeleteDocumentVectorsHandler>();
+}
 builder.Services.AddHealthChecks()
     .AddCheck(
         "self",

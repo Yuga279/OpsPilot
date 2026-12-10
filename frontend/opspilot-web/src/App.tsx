@@ -1,6 +1,9 @@
 import './App.css'
 import * as React from 'react'
 import { env } from './config/env'
+import { KnowledgePage } from './knowledge/KnowledgePage'
+import { DocumentDetailPage } from './knowledge/DocumentDetailPage'
+import { SearchPage } from './knowledge/SearchPage'
 
 type Me = {
   userId: string
@@ -17,7 +20,18 @@ const seededUsers = [
   { id: '10000000-0000-0000-0000-000000000004', label: 'Admin' },
 ] as const
 
+function useHash() {
+  const [hash, setHash] = React.useState(window.location.hash)
+  React.useEffect(() => {
+    const onChange = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return hash
+}
+
 function App() {
+  const hash = useHash()
   const [me, setMe] = React.useState<Me | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -60,6 +74,7 @@ function App() {
       <nav className="navigation" aria-label="Primary">
         <a href="#incidents">Incidents</a>
         <a href="#knowledge">Knowledge</a>
+        <a href="#search">Search</a>
         <a href="#approvals">Approvals</a>
         <a href="#audit">Audit</a>
       </nav>
@@ -80,6 +95,12 @@ function App() {
             ))}
           </div>
         </section>
+      ) : hash === '#knowledge' ? (
+        <KnowledgePage role={me.role} />
+      ) : hash.startsWith('#knowledge/') ? (
+        <DocumentDetailPage id={hash.slice('#knowledge/'.length)} role={me.role} />
+      ) : hash === '#search' ? (
+        <SearchPage />
       ) : (
         <section className="welcome" aria-labelledby="welcome-title">
           <p className="eyebrow">INCIDENT INTELLIGENCE</p>

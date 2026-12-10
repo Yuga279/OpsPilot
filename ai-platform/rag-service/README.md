@@ -1,6 +1,7 @@
 # RAG API
 
-Foundation service for document processing and retrieval. Its independent
+Parses, chunks, embeds, indexes, and searches knowledge documents for one
+active embedding identity (Phase 2). Its independent
 configuration lives in this directory's `.env`; do not share the Agent
 Runtime's environment file.
 
@@ -30,6 +31,53 @@ separate dense-vector index. Run `scripts/Provision-PineconeEmbeddingIndex.ps1`
 to create or verify that index; it never alters the existing integrated
 `opspilot` index. `scripts/Test-Pinecone.ps1` verifies Gemini's actual output
 dimension and performs a temporary vector upsert/delete round trip.
+
+## Internal API
+
+The routes, callers, request and response shapes, and typed errors are in
+[`docs/api-contracts/knowledge-rag-v1.md`](../../docs/api-contracts/knowledge-rag-v1.md);
+the OpenAPI snapshot is `contracts/internal/opspilot-rag.v1.json`.
+
+| Route | Callers |
+|---|---|
+| `POST /v1/index` | `dotnet-worker` |
+| `POST /v1/search` | `dotnet-api`, `agent-runtime` |
+| `POST /v1/vectors/delete` | `dotnet-worker` |
+| `GET /v1/embedding-identity` | `dotnet-worker`, `dotnet-api` |
+
+The service stores no files: document bytes arrive in each indexing request.
+The namespace is `tenant-{tenantId}` from the trusted `X-Tenant-Id` header,
+and every vector also carries `tenant_id` metadata that every query filters
+on. Indexing and search compare the index with the identity first (cached
+for `INDEX_VALIDATION_CACHE_SECONDS`) and refuse with 409 `dimension_mismatch`
+on a mismatch.
+
+Configurable caps and defaults (environment variable, default):
+
+| Setting | Default | Source |
+|---|---|---|
+| `MAX_DOCUMENT_BYTES` | 10485760 | ADR 0019 |
+| `MAX_PDF_PAGES` | 500 | ADR 0019 |
+| `MAX_EXTRACTED_CHARACTERS` | 2000000 | ADR 0019 |
+| `CHUNK_TARGET_TOKENS` / `CHUNK_OVERLAP_TOKENS` | 800 / 100 | ADR 0020 (tokens estimated as 4 characters) |
+| `SEARCH_DEFAULT_TOP_K` / `SEARCH_MAX_TOP_K` | 5 / 20 | ADR 0020 |
+| `SEARCH_OVERFETCH_FACTOR` / `SEARCH_MAX_CHUNKS_PER_DOCUMENT` | 4 / 3 | ADR 0020 |
+| `EMBEDDING_BATCH_SIZE` / `EMBEDDING_BATCH_DELAY_SECONDS` | 16 / 0 | Provider rate limits |
+
+PDFs are parsed with pypdf (BSD); encrypted PDFs are rejected.
+
+## Tests and contract snapshot
+
+```powershell
+# from ai-platform/
+uv run --package opspilot-rag-service python -m pytest rag-service/tests
+uv run --package opspilot-rag-service python rag-service/scripts/export_openapi.py   # regenerate the snapshot
+```
+
+`tests/test_live_providers.py` runs only with `OPSPILOT_LIVE_RAG_TESTS=1` and
+real credentials in `.env`: it indexes a canary into a fresh tenant, checks
+another tenant cannot retrieve it, deletes it, and checks that a dimension
+mismatch is refused before any write. It spends provider quota.
 
 Set `OTEL_EXPORTER_OTLP_ENDPOINT` in the API, worker, and RAG service
 environments to export their correlated W3C traces to the same OTLP collector.

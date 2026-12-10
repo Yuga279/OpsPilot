@@ -8,6 +8,11 @@ using OpsPilot.Infrastructure;
 using OpsPilot.Infrastructure.Persistence;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Api.Authorization;
+using OpsPilot.Api.Controllers;
+using OpsPilot.Application.Knowledge;
+using OpsPilot.Infrastructure.Knowledge;
+using OpsPilot.Integrations.Rag;
+using System.Threading.RateLimiting;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -81,6 +86,45 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 
+var documentStorageRoot = LocalDiskDocumentStore.ResolveRoot(builder.Configuration);
+builder.Services.AddSingleton<IDocumentStore>(new LocalDiskDocumentStore(documentStorageRoot));
+
+// Interactive search calls the RAG API directly with a 10-second timeout (ADR 0016).
+var ragOptions = new RagClientOptions
+{
+    BaseUrl = builder.Configuration["Integrations:RagBaseUrl"] ?? builder.Configuration["RAG_SERVICE_URL"],
+    Token = builder.Configuration["ServiceTokens:DotNetApiToRag"] ?? builder.Configuration["DOTNET_API_TO_RAG_TOKEN"],
+    ServiceName = "dotnet-api",
+};
+builder.Services.AddSingleton(ragOptions);
+builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
+
+var searchPermitsPerMinute = builder.Configuration.GetValue("KnowledgeSearch:PermitsPerMinute", 30);
+var uploadPermitsPerMinute = builder.Configuration.GetValue("KnowledgeUpload:PermitsPerMinute", 20);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Per tenant: uploads cost disk space and shared embedding and vector-store quota.
+    options.AddPolicy(KnowledgeController.UploadRateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue("tenant_id") ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = uploadPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+    options.AddPolicy(KnowledgeController.SearchRateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = searchPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+});
+
 builder.Services.AddHealthChecks()
                 .AddCheck("self", () => HealthCheckResult
                 .Healthy(), tags: new[] { "live" })
@@ -110,6 +154,7 @@ app.UseExceptionHandler();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapHealthChecks("/health/live",
                 new HealthCheckOptions
                 {
@@ -123,3 +168,5 @@ app.MapHealthChecks("/health/ready",
 app.MapControllers();
 
 app.Run();
+
+public partial class Program;

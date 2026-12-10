@@ -74,8 +74,8 @@ from a separate PowerShell terminal. `.env` files are ignored by Git.
 | Deployable | Environment file | Configuration owned by this app |
 |---|---|---|
 | React frontend | `frontend/opspilot-web/.env` | Public .NET API URL only; never put secrets in `VITE_*` settings. |
-| .NET API | `backend/OpsPilot.Api/.env` | SQL Server connection and frontend CORS origin. |
-| .NET worker | `backend/OpsPilot.Worker/.env` | SQL Server connection, AI-service URLs, and per-caller service tokens. |
+| .NET API | `backend/OpsPilot.Api/.env` | SQL Server connection, frontend CORS origin, RAG URL and `DOTNET_API_TO_RAG_TOKEN`, document storage root, and knowledge rate limits. |
+| .NET worker | `backend/OpsPilot.Worker/.env` | SQL Server connection, AI-service URLs, per-caller service tokens, and the same document storage root as the API. |
 | RAG API | `ai-platform/rag-service/.env` | One selected embedding provider/model, Pinecone credentials/index, and inbound service tokens. |
 | Agent Runtime | `ai-platform/agent-runtime/.env` | OpenRouter reasoning primary, Gemini fallback credentials/models, RAG URL, and service tokens. |
 
@@ -181,8 +181,10 @@ OpenRouter failures; its selected Gemini model's availability, limits, and
 cost remain unverified. RAG embedding provider/model selection, dimensions,
 cost, and Pinecone compatibility also remain unverified.
 
-## Phase 1 status
+## Status
 
-The application shells and local health checks are being established first.
-Business workflows, document ingestion, agent execution, and outbox dispatch
-are later-phase work. Production hosting is undecided.
+Phase 2 (RAG MVP: document upload, indexing, deletion, cited search) is built
+and tested with fake providers; its live provider validation and evaluation
+are still open. See [the Phase 2 plan](docs/plans/phase-2-rag-mvp.md) and
+[the knowledge contract](docs/api-contracts/knowledge-rag-v1.md). Agent
+execution is later-phase work. Production hosting is undecided.

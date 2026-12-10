@@ -6,7 +6,8 @@ using System.Net.Http.Headers;
 public class Worker(
     ILogger<Worker> logger,
     IConfiguration configuration,
-    IHttpClientFactory httpClientFactory) : BackgroundService
+    IHttpClientFactory httpClientFactory,
+    IServiceScopeFactory? scopeFactory = null) : BackgroundService
 {
     private static readonly ActivitySource ActivitySource = new("OpsPilot.Worker");
     private const int MaxAttempts = 5;
@@ -83,8 +84,7 @@ public class Worker(
 
         if (message.Type != "Diagnostics.Ping")
         {
-            await MarkDeadLetterAsync(store, owner, message, "Unknown message type", cancellationToken);
-            activity?.SetStatus(ActivityStatusCode.Error, "Unknown message type");
+            await DispatchToHandlerAsync(store, owner, message, activity, cancellationToken);
             return;
         }
 
@@ -136,6 +136,58 @@ public class Worker(
         {
             await MarkRetryAsync(store, owner, message, "Request timed out", cancellationToken);
             activity?.SetStatus(ActivityStatusCode.Error, "Request timed out");
+        }
+    }
+
+    private async Task DispatchToHandlerAsync(
+        SqlOutboxStore store,
+        string owner,
+        OutboxDispatchMessage message,
+        Activity? activity,
+        CancellationToken cancellationToken)
+    {
+        if (scopeFactory is null)
+        {
+            await MarkDeadLetterAsync(store, owner, message, "Unknown message type", cancellationToken);
+            activity?.SetStatus(ActivityStatusCode.Error, "Unknown message type");
+            return;
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetServices<IOutboxMessageHandler>()
+            .FirstOrDefault(candidate => candidate.MessageType == message.Type);
+        if (handler is null)
+        {
+            await MarkDeadLetterAsync(store, owner, message, "Unknown message type", cancellationToken);
+            activity?.SetStatus(ActivityStatusCode.Error, "Unknown message type");
+            return;
+        }
+
+        OutboxHandlerResult result;
+        try
+        {
+            result = await handler.HandleAsync(message, new OutboxHandlingContext(MaxAttempts), cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Outbox handler for {MessageType} failed on message {MessageId}.", message.Type, message.Id);
+            result = OutboxHandlerResult.Retry(exception.GetType().Name);
+        }
+
+        switch (result)
+        {
+            case OutboxHandlerResult.SucceededResult:
+                if (!await store.MarkSucceededAsync(message.Id, owner, cancellationToken))
+                    logger.LogWarning("Outbox message {MessageId} completion was rejected because its lease is no longer owned.", message.Id);
+                break;
+            case OutboxHandlerResult.RetryResult retry:
+                await MarkRetryAsync(store, owner, message, retry.Error, cancellationToken);
+                activity?.SetStatus(ActivityStatusCode.Error, retry.Error);
+                break;
+            case OutboxHandlerResult.DeadLetterResult deadLetter:
+                await MarkDeadLetterAsync(store, owner, message, deadLetter.Error, cancellationToken);
+                activity?.SetStatus(ActivityStatusCode.Error, deadLetter.Error);
+                break;
         }
     }
 
