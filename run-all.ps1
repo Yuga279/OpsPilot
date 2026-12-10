@@ -22,6 +22,7 @@ $apps = @(
         Script = 'run.ps1'
         Environment = '.env'
         Url = "http://localhost:$($ports.Api)"
+        NoBuild = $true
     },
     [pscustomobject]@{
         Name = '.NET worker'
@@ -29,6 +30,7 @@ $apps = @(
         Script = 'run.ps1'
         Environment = '.env'
         Url = "http://localhost:$($ports.Worker)"
+        NoBuild = $true
     },
     [pscustomobject]@{
         Name = 'RAG API'
@@ -101,10 +103,24 @@ if ($missing.Count -gt 0) {
     throw "Cannot start all OpsPilot applications:`n - $($missing -join "`n - ")"
 }
 
+Push-Location $repositoryRoot
+try {
+    dotnet build '.\backend\OpsPilot.sln' --configuration Debug
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to build the .NET solution before launching services (exit code $LASTEXITCODE)."
+    }
+}
+finally {
+    Pop-Location
+}
+
 foreach ($app in $apps) {
     $appDirectory = Join-Path $repositoryRoot $app.Directory
     $scriptPath = Join-Path $appDirectory $app.Script
     $arguments = '-NoProfile -NoExit -ExecutionPolicy Bypass -File "{0}"' -f $scriptPath
+    if ($app.NoBuild) {
+        $arguments += ' -NoBuild'
+    }
     $process = Start-Process `
         -FilePath 'powershell.exe' `
         -ArgumentList $arguments `

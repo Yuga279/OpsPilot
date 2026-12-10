@@ -1,3 +1,7 @@
+param(
+    [switch]$NoBuild
+)
+
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -10,7 +14,11 @@ if (-not $env:ASPNETCORE_URLS) {
 
 Push-Location $repositoryRoot
 try {
-    dotnet run --project '.\backend\OpsPilot.Worker\OpsPilot.Worker.csproj' --no-launch-profile
+    $runArguments = @('--project', '.\backend\OpsPilot.Worker\OpsPilot.Worker.csproj', '--no-launch-profile')
+    if ($NoBuild) {
+        $runArguments += '--no-build'
+    }
+    dotnet run @runArguments
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }

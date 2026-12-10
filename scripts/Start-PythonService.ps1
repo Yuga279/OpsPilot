@@ -24,8 +24,17 @@ if (-not $ports.ContainsKey($PortName)) {
 
 $uv = Get-Command uv -ErrorAction Stop
 $serviceEnvironment = Join-Path $serviceRoot '.venv'
+$python = Join-Path $serviceEnvironment 'Scripts\python.exe'
 $env:UV_PROJECT_ENVIRONMENT = $serviceEnvironment
 $workspaceRoot = Join-Path $repositoryRoot 'ai-platform'
+
+if ((Test-Path -LiteralPath $serviceEnvironment -PathType Container) -and
+    -not (Test-Path -LiteralPath $python -PathType Leaf)) {
+    & $uv.Source venv --clear --python 3.12 $serviceEnvironment
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to repair the Python 3.12 environment for $PackageName (exit code $LASTEXITCODE)."
+    }
+}
 
 Push-Location $workspaceRoot
 try {
@@ -34,7 +43,6 @@ try {
         throw "Failed to sync locked dependencies for $PackageName (exit code $LASTEXITCODE)."
     }
 
-    $python = Join-Path $serviceEnvironment 'Scripts\python.exe'
     & $python -m uvicorn $AppModule --host 127.0.0.1 --port $ports[$PortName]
     if ($LASTEXITCODE -ne 0) {
         throw "$PackageName exited with code $LASTEXITCODE."
