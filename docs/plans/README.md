@@ -120,3 +120,11 @@ the Phase 2 embedding identity is recorded as the ADR 0004 follow-up.
 See the [Phase 1 plan](./phase-1-foundation.md) for the external validation
 gates and the [Phase 1.1 plan](./phase-1.1-architecture-hardening.md) for
 architecture hardening status.
+
+## Production deployment planning
+
+The [production deployment plan](./production-deployment.md) turns the
+current local-first implementation into sequenced deployment work. It makes
+the SQL Server-versus-D1 choice an explicit gate: retaining SQL Server
+semantics is the recommended first-release path, while a D1 target is a
+separate data-platform reimplementation rather than a configuration change.

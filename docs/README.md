@@ -24,6 +24,7 @@ docs/
     phase-4-incident-investigation.md
     phase-5-approval-remediation.md
     phase-6-reliability-evaluation.md
+    production-deployment.md
   api-contracts/
     README.md
   adr/
@@ -45,6 +46,9 @@ docs/
   its accepted decisions.
 - [Deployment boundaries](./architecture/deployment-boundaries.md) for the
   five independently runnable applications and their responsibilities.
+- [Production deployment plan](./plans/production-deployment.md) for the
+  deployment decision gate, release sequence, and production acceptance
+  criteria.
 - [API contract plan](./api-contracts/README.md) for .NET-to-Python contract
   requirements.
 - [Architecture decision records](./adr/README.md) for the index of accepted
