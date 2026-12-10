@@ -162,4 +162,44 @@ describe('search', () => {
     ask()
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Too many searches, try again shortly'))
   })
+
+  const hit = (id: string, score: number | null, text = 'passage text') => ({
+    chunkId: id, documentId: `doc-${id}`, documentTitle: `Doc ${id}`, version: 1, chunkIndex: 0,
+    headingPath: null, page: null, score, text,
+  })
+
+  it('collapses lower-relevance passages behind a toggle', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, {
+      embeddingIdentity: 'x',
+      results: [hit('a', 0.86), hit('b', 0.84), hit('c', 0.55)],
+    })))
+    render(<SearchPage />)
+    ask()
+    expect(await screen.findByRole('link', { name: 'Doc a' })).toBeInTheDocument()
+    expect(screen.getByText('2 results')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Doc c' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 lower-relevance passage' }))
+    expect(screen.getByRole('link', { name: 'Doc c' })).toBeInTheDocument()
+  })
+
+  it('shows the closest passages with a notice when nothing is a strong match', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { embeddingIdentity: 'x', results: [hit('a', 0.6), hit('b', 0.55)] })))
+    render(<SearchPage />)
+    ask()
+    expect(await screen.findByText('Closest passages')).toBeInTheDocument()
+    expect(screen.getByText(/No strong matches/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Doc b' })).toBeInTheDocument()
+  })
+
+  it('collapses long passages with Show more', async () => {
+    const long = `${'x'.repeat(650)}END`
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { embeddingIdentity: 'x', results: [hit('a', 0.9, long)] })))
+    render(<SearchPage />)
+    ask()
+    const toggle = await screen.findByRole('button', { name: 'Show more' })
+    expect(screen.queryByText(/END$/)).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.getByText(/END$/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+  })
 })

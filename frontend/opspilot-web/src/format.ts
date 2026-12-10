@@ -27,3 +27,14 @@ export function formatRelative(value: string, now = Date.now()): string {
   }
   return relativeFormatter.format(Math.round(seconds / 60), 'minute')
 }
+
+/** 45 → "45m", 200 → "3h 20m", 3000 → "2d 2h". */
+export function formatDuration(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes))
+  if (total < 60) return `${total}m`
+  const days = Math.floor(total / 1440)
+  const hours = Math.floor((total % 1440) / 60)
+  const mins = total % 60
+  if (days) return hours ? `${days}d ${hours}h` : `${days}d`
+  return mins ? `${hours}h ${mins}m` : `${hours}h`
+}

@@ -187,6 +187,45 @@ describe('dashboard and navigation', () => {
     expect(document.title).toBe('Dashboard · OpsPilot')
   })
 
+  it('shows live dashboard metrics, service health and recent activity', async () => {
+    stubApi(engineer, url => url.includes('/api/dashboard/summary?utcOffsetMinutes=') ? jsonResponse({
+      openIncidents: 3,
+      criticalOrHighOpen: 2,
+      awaitingApproval: 1,
+      resolvedLast7Days: 2,
+      meanTimeToResolveMinutes: 90,
+      services: [{ serviceId: 's1', serviceName: 'Payments API', openIncidents: 2, criticalOrHighOpen: 1 }],
+      recentActivity: [{ eventId: 'e1', incidentId: 'incident-1', incidentNumber: 'INC-000001', incidentTitle: 'Payment failures', type: 'StatusChanged', fieldName: 'Status', fromValue: 'Triaging', toValue: 'AwaitingApproval', occurredAtUtc: new Date().toISOString() }],
+      trend: Array.from({ length: 30 }, (_, i) => ({
+        date: new Date(Date.UTC(2026, 10, 11 + i)).toISOString().slice(0, 10),
+        critical: i === 29 ? 1 : 0, high: i === 29 ? 1 : 0, medium: i === 20 ? 2 : 0, low: 0,
+      })),
+      generatedAtUtc: new Date().toISOString(),
+    }) : undefined)
+    render(<App />)
+    expect(await screen.findByLabelText('Open incidents: 3')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /4 incidents opened in the last 30 days/ })).toBeInTheDocument()
+    const plot = screen.getByRole('group', { name: /Incidents opened per day/ })
+    fireEvent.focus(plot)
+    expect(screen.getByRole('status')).toHaveTextContent('2 opened')
+    fireEvent.keyDown(plot, { key: 'Home' })
+    expect(screen.getByRole('status')).toHaveTextContent('0 opened')
+    fireEvent.click(screen.getByRole('button', { name: 'View as table' }))
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+    expect(screen.getByLabelText('Critical & high: 2')).toBeInTheDocument()
+    expect(screen.getByLabelText('Awaiting approval: 1')).toBeInTheDocument()
+    expect(screen.getByLabelText('Mean time to resolve: 1h 30m')).toBeInTheDocument()
+    expect(screen.getByText('Payments API')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Moved to Awaiting approval/ })).toHaveAttribute('href', '#incidents/incident-1')
+  })
+
+  it('reports a dashboard load failure and keeps placeholders', async () => {
+    stubApi(engineer, url => url.includes('/api/dashboard/summary?utcOffsetMinutes=') ? new Response(null, { status: 500 }) : undefined)
+    render(<App />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Dashboard data could not be loaded.')
+    expect(screen.getByLabelText('Open incidents: no data yet')).toBeInTheDocument()
+  })
+
   it('hides response actions on the dashboard for a Viewer', async () => {
     stubApi({ ...engineer, displayName: 'Demo Viewer', role: 'Viewer' })
     render(<App />)
