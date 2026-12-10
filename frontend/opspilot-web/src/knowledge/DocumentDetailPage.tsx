@@ -45,10 +45,10 @@ export function DocumentDetailPage({ id, role }: { id: string, role: Role }) {
   }
 
   return (
-    <section id="main-content" className="page" aria-labelledby="detail-title">
+    <section className="page" aria-labelledby="detail-title">
       <a className="back-link" href="#knowledge">← <span>Back to knowledge</span></a>
       {error && <p role="alert" className="form-error">{error}</p>}
-      {!doc && !error && <p role="status">Loading document…</p>}
+      {!doc && !error && <p role="status" className="loading-state"><span className="spinner" />Loading document…</p>}
       {doc && (
         <>
           <div className="page-heading">

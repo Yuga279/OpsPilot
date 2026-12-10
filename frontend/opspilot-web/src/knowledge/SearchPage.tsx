@@ -38,7 +38,7 @@ export function SearchPage() {
   }
 
   return (
-    <section id="main-content" className="page search-page" aria-labelledby="search-title">
+    <section className="page search-page" aria-labelledby="search-title">
       <div className="page-heading"><div><p className="eyebrow">KNOWLEDGE BASE / DISCOVERY</p><h1 id="search-title">Search knowledge</h1><p className="page-description">Find relevant operational guidance across your indexed runbooks.</p></div></div>
       <form className="panel search-form" onSubmit={e => void submit(e)}>
         <label htmlFor="knowledge-question">What do you need help with?</label>
@@ -49,7 +49,7 @@ export function SearchPage() {
         </div>
       </form>
       {busy && <p role="status" className="loading-state"><span className="spinner" />Searching your knowledge base…</p>}
-      {error && <p role="alert" className="form-error">{error}</p>}
+      {error && <p role="alert" className="inline-alert">{error}</p>}
       {results && results.length === 0 && <div className="empty-state"><span className="empty-icon" aria-hidden="true">⌕</span><strong>No matching passages</strong><p>Try a different query or include service names and symptoms.</p></div>}
       {results && results.length > 0 && (
         <div className="search-results-heading"><h2>Relevant passages</h2><span>{results.length} results</span><ol className="results">

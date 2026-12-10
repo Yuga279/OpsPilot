@@ -4,6 +4,7 @@ import { StatusBadge } from './StatusBadge'
 import { usePolling } from './usePolling'
 import { canUpload, documentStatuses, isAdmin, isInFlight } from './types'
 import type { KnowledgeDocumentPage, Role } from './types'
+import { formatDateTime, formatRelative } from '../format'
 
 function UploadForm({ onUploaded }: { onUploaded: () => void }) {
   const [file, setFile] = React.useState<File | null>(null)
@@ -104,7 +105,7 @@ export function KnowledgePage({ role }: { role: Role }) {
   const totalPages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
 
   return (
-    <section id="main-content" className="page" aria-labelledby="knowledge-title">
+    <section className="page" aria-labelledby="knowledge-title">
       <div className="page-heading">
         <div><p className="eyebrow">KNOWLEDGE BASE</p><h1 id="knowledge-title">Knowledge</h1><p className="page-description">Manage runbooks and operational documents used to investigate incidents.</p></div>
         {data && <div className="page-stat"><strong>{data.totalCount}</strong><span>documents</span></div>}
@@ -121,10 +122,16 @@ export function KnowledgePage({ role }: { role: Role }) {
         {isAdmin(role) && <button type="button" disabled={reindexing} onClick={() => void onReindexAll()}>{reindexing ? 'Queueing…' : 'Re-index all'}</button>}
       </div>
 
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert" className="form-error">{error}</p>}
-      {!data && !error && <p role="status">Loading documents…</p>}
-      {data && data.items.length === 0 && <p role="status">No documents found.</p>}
+      {notice && <p role="status" className="inline-success">{notice}</p>}
+      {error && <div role="alert" className="inline-alert"><span>{error}</span><button type="button" className="text-button" onClick={load}>Try again</button></div>}
+      {!data && !error && <p role="status" className="loading-state"><span className="spinner" />Loading documents…</p>}
+      {data && data.items.length === 0 && (
+        <div className="empty-state" role="status">
+          <span className="empty-icon" aria-hidden="true">⇪</span>
+          <strong>No documents found.</strong>
+          <p>{status ? 'No documents have this status. Choose another status to see more.' : canUpload(role) ? 'Upload a runbook above to start building your knowledge base.' : 'Runbooks uploaded by your team will appear here.'}</p>
+        </div>
+      )}
       {data && data.items.length > 0 && (
         <div className="doc-table-wrap">
           <table className="doc-table">
@@ -143,19 +150,19 @@ export function KnowledgePage({ role }: { role: Role }) {
                   )}
                   </td>
                   <td data-label="Chunks">{d.chunkCount}</td>
-                  <td data-label="Updated">{new Date(d.updatedAtUtc).toLocaleString()}</td>
+                  <td data-label="Updated"><time dateTime={d.updatedAtUtc} title={formatDateTime(d.updatedAtUtc)}>{formatRelative(d.updatedAtUtc)}</time></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {data && (
-        <div className="pager">
+      {data && totalPages > 1 && (
+        <nav className="pager" aria-label="Document pages">
           <button type="button" disabled={data.page <= 1} onClick={() => setPage(data.page - 1)}>Previous</button>
           <span>Page {data.page} of {totalPages} ({data.totalCount} documents)</span>
           <button type="button" disabled={data.page >= totalPages} onClick={() => setPage(data.page + 1)}>Next</button>
-        </div>
+        </nav>
       )}
     </section>
   )
