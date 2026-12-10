@@ -226,7 +226,8 @@ successful handling. CI passes.
 - [x] Contract snapshots committed.
 - [ ] CI contract drift check active.
 - [x] Frontend shell with sign-in, user switcher, and shared states.
-- [ ] Remote CI green with the SQL Server integration job (local suites green).
+- [x] Remote CI green with the SQL Server integration job (local suites green;
+  [GitHub Actions run](https://github.com/Yuga279/OpsPilot/actions/runs/48528670932)).
 
 ## Exit artifacts
 
