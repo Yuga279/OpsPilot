@@ -10,6 +10,42 @@
       "post": { "responses": { "201": { "description": "User created" }, "403": { "description": "Forbidden" } } }
     },
     "/api/users/{id}": { "patch": { "responses": { "200": { "description": "User updated" }, "404": { "description": "Cross-tenant resource" }, "412": { "description": "Concurrency mismatch" } } } },
-    "/api/diagnostics/ping": { "post": { "responses": { "200": { "description": "Outbox message created" } } } }
+    "/api/diagnostics/ping": { "post": { "responses": { "200": { "description": "Outbox message created" } } } },
+    "/api/services": {
+      "get": { "responses": { "200": { "description": "Tenant service catalogue" }, "403": { "description": "Forbidden" } } }
+    },
+    "/api/incidents": {
+      "get": { "parameters": [
+        { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["New","Triaging","Investigating","AwaitingApproval","Remediating","Verifying","Resolved","Failed"] } },
+        { "name": "severity", "in": "query", "schema": { "type": "string", "enum": ["Critical","High","Medium","Low"] } },
+        { "name": "service", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+        { "name": "environment", "in": "query", "schema": { "type": "string", "enum": ["Production","Staging","Development"] } },
+        { "name": "assignee", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+        { "name": "search", "in": "query", "schema": { "type": "string" } },
+        { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["created","updated","severity"] } },
+        { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+        { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 20, "maximum": 100 } }
+      ], "responses": { "200": { "description": "Paged tenant incidents" }, "403": { "description": "Forbidden" } } },
+      "post": { "responses": { "201": { "description": "Incident created" }, "400": { "description": "Validation failed" }, "403": { "description": "Forbidden" } } }
+    },
+    "/api/incidents/{id}": {
+      "get": { "responses": { "200": { "description": "Incident detail" }, "404": { "description": "Missing or cross-tenant incident" } } },
+      "patch": {
+        "parameters": [
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Incident updated" },
+          "400": { "description": "Validation failed" },
+          "409": { "description": "Invalid status transition", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
+          "412": { "description": "Stale ETag" },
+          "428": { "description": "If-Match required" },
+          "404": { "description": "Missing or cross-tenant incident" }
+        }
+      }
+    },
+    "/api/incidents/{id}/events": {
+      "get": { "responses": { "200": { "description": "Paged incident event history" }, "404": { "description": "Missing or cross-tenant incident" } } }
+    }
   }
 }

@@ -54,5 +54,5 @@ workflows make the system transitions.
 
 ## Validation
 
-Not yet implemented. Verified by Phase 3 unit tests covering every row,
-allowed and denied.
+Verified by Phase 3 unit tests covering every manual and system transition,
+allowed and denied, and API integration tests for invalid manual transitions.

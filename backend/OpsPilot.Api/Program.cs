@@ -10,6 +10,7 @@ using OpsPilot.Domain.Tenancy;
 using OpsPilot.Api.Authorization;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,7 +35,11 @@ if (devAuthEnabled && !builder.Environment.IsDevelopment())
     throw new InvalidOperationException("Development sign-in cannot be enabled outside Development.");
 }
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpContextAccessor();

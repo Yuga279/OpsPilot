@@ -127,12 +127,12 @@ database. Stale updates are rejected, invalid transitions are refused, Viewers
 cannot change incidents, and another tenant's incidents return 404.
 
 - [x] Decisions accepted and recorded as ADRs 0021 and 0022.
-- [ ] Migration for services, incidents, events, and counters.
-- [ ] Transition table implemented and fully unit-tested.
-- [ ] Endpoints pass role, isolation, concurrency, and validation tests.
-- [ ] Events and audit records written for every change.
-- [ ] List, create, and detail screens complete, including conflict handling.
-- [ ] Public contract snapshot and frontend types updated.
+- [x] Migration for services, incidents, events, and counters.
+- [x] Transition table implemented and fully unit-tested.
+- [x] Endpoints pass role, isolation, concurrency, and validation tests.
+- [x] Events and audit records written for every change.
+- [x] List, create, and detail screens complete, including conflict handling.
+- [x] Public contract snapshot and frontend types updated.
 
 ## Exit artifacts
 

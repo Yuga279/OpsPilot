@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using OpsPilot.Domain.Audit;
 using OpsPilot.Domain.Messaging;
 using OpsPilot.Domain.Tenancy;
+using OpsPilot.Domain.Incidents;
 
 namespace OpsPilot.Infrastructure.Persistence;
 
@@ -21,6 +22,10 @@ public sealed class OpsPilotDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<Service> IncidentServices => Set<Service>();
+    public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
+    public DbSet<TenantIncidentCounter> TenantIncidentCounters => Set<TenantIncidentCounter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -70,6 +75,57 @@ public sealed class OpsPilotDbContext : DbContext
             entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
         });
 
+        modelBuilder.Entity<Service>(entity =>
+        {
+            entity.ToTable("Services", "incidents");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Key).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(10_000);
+            entity.HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<TenantIncidentCounter>(entity =>
+        {
+            entity.ToTable("TenantIncidentCounters", "incidents");
+            entity.HasKey(x => x.TenantId);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.Property(x => x.NextIncidentNumber).IsRequired();
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<Incident>(entity =>
+        {
+            entity.ToTable("Incidents", "incidents");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Number).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(10_000);
+            entity.Property(x => x.ResolutionNote).HasMaxLength(10_000);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.TenantId, x.AssigneeId });
+            entity.HasIndex(x => new { x.TenantId, x.ServiceId });
+            entity.HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceId);
+            entity.HasOne(x => x.Assignee).WithMany().HasForeignKey(x => x.AssigneeId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<IncidentEvent>(entity =>
+        {
+            entity.ToTable("IncidentEvents", "incidents");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ActorId).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.FieldName).HasMaxLength(100);
+            entity.Property(x => x.FromValue).HasMaxLength(10_000);
+            entity.Property(x => x.ToValue).HasMaxLength(10_000);
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId, x.OccurredAtUtc });
+            entity.HasOne<Incident>().WithMany(x => x.Events).HasForeignKey(x => x.IncidentId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
         base.OnModelCreating(modelBuilder);
     }
 
@@ -112,6 +168,17 @@ public sealed class OpsPilotDbContext : DbContext
                     outbox.AvailableAtUtc = utcNow;
                 }
             }
+            if (entry.Entity is Incident incident && entry.State == EntityState.Added)
+            {
+                incident.CreatedAtUtc = utcNow;
+                incident.UpdatedAtUtc = utcNow;
+            }
+            else if (entry.Entity is Incident incidentModified && entry.State == EntityState.Modified)
+            {
+                incidentModified.UpdatedAtUtc = utcNow;
+            }
+            if (entry.Entity is IncidentEvent incidentEvent && entry.State == EntityState.Added)
+                incidentEvent.OccurredAtUtc = utcNow;
         }
     }
 }

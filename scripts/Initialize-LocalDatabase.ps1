@@ -19,4 +19,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "Failed to apply platform-core schema migration to database '$Database'."
 }
 
+& $sqlcmd.Source -S $Server -d $Database -E -b -i (Join-Path $PSScriptRoot "..\infrastructure\sql\002-incidents.sql")
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to apply incident schema migration to database '$Database'."
+}
+
 Write-Output "Database '$Database' is ready on server '$Server'."

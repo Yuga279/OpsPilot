@@ -44,5 +44,6 @@ ingesting operational alerts, but Module A only requires creating incidents.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 3 domain and API integration tests,
-including concurrent creation.
+Verified by the Phase 3 domain tests and API integration tests for creation,
+cross-tenant isolation, validation, ETag concurrency, and persisted event/audit
+records.
