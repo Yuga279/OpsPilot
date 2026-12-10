@@ -1,0 +1,56 @@
+# ADR 0026: Simulated remediation execution
+
+- Status: accepted
+- Date: 2026-12-10
+- Related: [ADR 0007](./0007-dotnet-simulation-evidence.md),
+  [ADR 0025](./0025-remediation-policy-and-approvals.md)
+- Plan: [Phase 5 — Approval and remediation](../plans/phase-5-approval-remediation.md)
+
+## Context
+
+The prompt requires every action attempt to be persisted, idempotency keys,
+and safe recovery from execution timeouts. ADR 0007 puts simulated actions
+and evidence in one .NET simulator.
+
+## Options considered
+
+- **Execute inside the approval request.** A slow or failed execution would
+  fail the user's request and lose the retry.
+- **Call a separate execution service.** No such service exists, and adding
+  one adds a deployable.
+- **Durable dispatch through the outbox, executed in-process by the worker
+  (chosen).**
+
+## Decision
+
+- Granting an approval writes an `ExecuteAction` outbox message. The worker
+  runs the simulated executor in-process.
+- The idempotency key is derived from the approval ID and is unique per
+  tenant in `AgentActions`.
+- Immediately before applying an action, the executor checks again that the
+  approval is Approved, the hash matches, it has not expired, and it has not
+  been used.
+- The executor records applied keys, returns the recorded outcome for a
+  repeated key, and offers an outcome lookup.
+- An executor timeout sets the action to `Unknown`. Before any retry, the
+  worker looks up the recorded outcome for that key.
+- Simulated effects on the Payment API scenario: rolling back to the previous
+  version removes the leak and recovers; a restart resets the pool but the
+  leak returns (partial recovery); scaling adds capacity but the leak
+  continues (partial or no recovery).
+- Fault hooks in the executor (delay, timeout, failure) are enabled only in
+  Development and tests.
+- No shell, Kubernetes, or production call exists anywhere in the execution
+  path.
+
+## Consequences
+
+- An action is applied at most once, even with duplicate messages or
+  timeouts.
+- Different actions produce different verification outcomes, so all four
+  outcomes can be demonstrated.
+
+## Validation
+
+Not yet implemented. Verified by the Phase 5 idempotency and
+timeout-reconciliation tests and the Phase 6 failure-injection suite.

@@ -1,0 +1,15 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "OpsPilot API", "version": "1.0.0" },
+  "paths": {
+    "/api/me": { "get": { "responses": { "200": { "description": "Current user" }, "401": { "description": "Unauthenticated" } } } },
+    "/api/dev/sign-in": { "post": { "responses": { "200": { "description": "Signed in" }, "404": { "description": "Unavailable or unknown user" } } } },
+    "/api/auth/sign-out": { "post": { "responses": { "204": { "description": "Signed out" } } } },
+    "/api/users": {
+      "get": { "responses": { "200": { "description": "Tenant users" } } },
+      "post": { "responses": { "201": { "description": "User created" }, "403": { "description": "Forbidden" } } }
+    },
+    "/api/users/{id}": { "patch": { "responses": { "200": { "description": "User updated" }, "404": { "description": "Cross-tenant resource" }, "412": { "description": "Concurrency mismatch" } } } },
+    "/api/diagnostics/ping": { "post": { "responses": { "200": { "description": "Outbox message created" } } } }
+  }
+}

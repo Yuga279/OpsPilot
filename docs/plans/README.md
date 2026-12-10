@@ -1,0 +1,122 @@
+# OpsPilot implementation roadmap
+
+## Objective
+
+Deliver the local OpsPilot MVP as five independently runnable applications:
+
+1. React + TypeScript + Vite frontend.
+2. ASP.NET Core .NET 10 business API.
+3. Python 3.12 FastAPI RAG API.
+4. Python 3.12 FastAPI/LangGraph Agent Runtime.
+5. .NET background worker for durable job dispatch.
+
+The business backend remains a modular monolith. The worker dispatches
+durable work from the SQL Server transactional outbox to the RAG API or Agent
+Runtime, and runs approved simulated actions by invoking the .NET Simulation
+module ([ADR 0026](../adr/0026-remediation-execution.md)). It does not own
+business policy, LLM reasoning, approvals, or execution rules. The frontend
+calls only the .NET API.
+
+## Phase sequence and gates
+
+| Phase | Outcome | Depends on | Exit gate |
+|---|---|---|---|
+| [1. Foundation](./phase-1-foundation.md) | Five independently runnable app shells, local SQL, environment validation, external integration prerequisites, and health checks. | None | Each app starts independently; SQL and external dependencies are explicitly checked; no credentials are committed. |
+| [1.1 Architecture hardening](./phase-1.1-architecture-hardening.md) | Resolve boundary, configuration, typed-fallback, service-auth, build, and developer-workflow risks before feature work. | Phase 1 local foundation | Architecture decisions and foundations pass the Phase 1.1 checks; external provider/account validation remains separately tracked. |
+| [1.2 Platform core](./phase-1.2-platform-core.md) | Shared capabilities every feature needs: persistence baseline, tenancy, development sign-in and roles, audit, outbox dispatch, request context and telemetry, API and contract conventions, test infrastructure, and the frontend shell. | Phase 1.1 | A signed-in user resolves to a tenant and role; cross-tenant access returns 404; an audited change's outbox message is delivered once to an authenticated Python endpoint under one trace; CI passes. |
+| [2. RAG MVP](./phase-2-rag-mvp.md) | Tenant-isolated document ingestion, indexing, retrieval, citations, knowledge screens, and measured evaluation. | Phase 1.2; Phase 1 external provider validation | Upload a runbook and retrieve the expected passage with a citation that resolves to a stored chunk; evaluation meets the agreed thresholds. |
+| [3. Incident management](./phase-3-incident-management.md) | Incident lifecycle with status rules, event history, audit, and React incident screens. | Phase 1.2 | Create, view, assign, and update incidents through the frontend; stale updates, invalid transitions, and cross-tenant access are rejected. |
+| [4. Incident investigation](./phase-4-incident-investigation.md) | Simulated evidence and a bounded LangGraph investigation that ends in evidence-backed hypotheses and a typed proposal, with SSE progress. | Phases 2 and 3 | Investigate the simulated Payment API incident with valid evidence and citations; cancellation and agent restarts never leave a stuck task. |
+| [5. Approval and remediation](./phase-5-approval-remediation.md) | .NET-owned policy, approval binding, idempotent simulated execution, deterministic verification, and the incident report. | Phase 4 | An Approver approves a simulated rollback bound to an exact action; it executes once and recovery is verified from measured simulated evidence. |
+| [6. Reliability and evaluation](./phase-6-reliability-evaluation.md) | Monitoring stack, failure injection, end-to-end and security suites, and RAG and agent evaluation. | Phases 1.2–5 | Safe, auditable outcomes for failed dependencies, timeouts, duplicate requests, rejected approvals, and ambiguous actions, shown with test output, traces, and metrics. |
+
+Do not start a phase until its dependencies and their acceptance gates are
+satisfied.
+
+### Why Phase 1.2 exists and how Phases 2 and 3 are ordered
+
+The earlier plan had Phase 2 (RAG) depend on tenancy, sign-in, persistence,
+and an outbox that only Phase 3 built, or that no phase built. Phase 1.2
+builds these shared pieces once, before any feature work.
+
+After Phase 1.2, Phases 2 and 3 are independent and may run in either order
+or in parallel. Phase 3 needs no external AI provider, so it can start while
+Phase 1's provider validation is finished; Phase 2 cannot start until that
+validation is done. Phase 4 needs both. Phase numbers stay aligned with the
+master build prompt.
+
+## How each phase file is organized
+
+Each phase file has the same sections: goal, entry criteria, decisions, work
+items with endpoints and data, tests, an acceptance gate with a checklist,
+exit artifacts, and out of scope.
+
+Each row of a decision table links to the ADR in
+[`docs/adr/`](../adr/README.md) that records it. The decisions for Phases
+1.2–6 were accepted on 2026-12-10 as ADRs 0011–0030. The one open row, the
+Phase 2 embedding identity, is recorded as an ADR 0004 follow-up once Phase
+1's live validation selects it. Change an accepted decision only through a
+new ADR that supersedes it, and update the phase table in the same change.
+When a phase verifies a decision, add the evidence to that ADR's Validation
+section.
+
+## Requirements coverage
+
+| Master build prompt section | Delivered in |
+|---|---|
+| §3–4 Stack, deployables, responsibility boundaries | Phases 1 and 1.1 |
+| §5 Module A: Incident management | Phase 3 |
+| §5 Module B: Knowledge management and RAG | Phase 2 |
+| §5 Module C: Incident investigation | Phase 4 (graph to proposal); Phase 5 (policy, approval, execution, verification, and report steps, per ADR 0006) |
+| §5 Module D: Simulated operational evidence | Phase 4; Phase 5 adds the state changes made by actions |
+| §5 Modules E–G: Remediation, verification, report | Phase 5 |
+| §6 Data model | Tenants, Users, AuditEvents, OutboxMessages: Phase 1.2. KnowledgeDocuments: Phase 2. Services, Incidents, IncidentEvents: Phase 3. InvestigationTasks, InvestigationEvents, IncidentEvidence, RootCauseHypotheses: Phase 4. RemediationPlans, Approvals, AgentActions: Phase 5. Supporting tables are listed in each phase. |
+| §7 API contracts | Each phase lists its endpoints; conventions in Phase 1.2 |
+| §8 Security | Phase 1.1 (service auth, secrets); Phase 1.2 (tenancy, roles); every phase (validation, isolation tests); Phase 6 (security suites, threat model) |
+| §9 Observability | Phase 1.2 (OpenTelemetry, correlation, logs, `/metrics`); Phase 6 (Prometheus, Grafana, full metric set) |
+| §10 Repository structure | Phase 1.1 |
+| Product vision: alert ingestion | Not part of Module A; deferred beyond the MVP by [ADR 0021](../adr/0021-incident-model.md) |
+
+## Cross-phase rules
+
+- Keep all five applications independently startable and separately
+  configurable. Use each application's own `.env.example` and local ignored
+  `.env`; production deployments must inject that application's settings
+  through the deployment platform.
+- Keep secrets out of source, frontend bundles, logs, and LangGraph state.
+- Keep the .NET API authoritative for tenant context, task lifecycle,
+  policy, approvals, action records, and audit records.
+- Commit machine-readable contract snapshots under
+  [`contracts/`](../../contracts/README.md) and keep behaviour notes in
+  [`docs/api-contracts/`](../api-contracts/README.md). Every internal request
+  carries correlation, tenant, request, and trace context.
+- Every new endpoint gets a role from the Phase 1.2 role matrix, a tenant
+  isolation test, a role test, ProblemDetails errors, and an updated OpenAPI
+  snapshot.
+- Use deterministic functions for evidence collection, policy decisions,
+  simulated action execution, and recovery verification. Use models for
+  reasoning and language tasks only.
+- Do not connect to production infrastructure or execute real remediation.
+- Check provider, model, price, limits, dimensions, and compatibility before
+  enabling integrations. Embeddings never fall back across provider/model
+  identities; any Agent LLM fallback is explicit and schema-preserving.
+- Merge only with CI green. A phase is complete only when every item in its
+  acceptance checklist is ticked with evidence such as test output.
+- Document decisions in [`docs/adr/`](../adr/README.md); keep unresolved
+  choices visible until validated.
+
+## Current checkpoint
+
+The five application shells, separate environment templates, local launch
+scripts, and SQL-backed API/worker health checks are present, and the
+all-app launcher check has passed. Phase 1 remains **in progress** until the
+Pinecone embedding identity is reconciled: live Gemini output is 3072D while
+the live `opspilot` index is 1024D, and provider cost constraints remain open.
+This validation gates Phase 2 only. Phase 1.1 remains **in progress** until
+its remote CI gate passes. Phase 1.2 platform-core implementation is in
+progress. The decisions for Phases 1.2–6 are accepted
+as ADRs 0011–0030; only the Phase 2 embedding identity is still open.
+
+See the [Phase 1 plan](./phase-1-foundation.md) for the external validation
+gates and the [Phase 1.1 plan](./phase-1.1-architecture-hardening.md) for
+architecture hardening status.

@@ -1,0 +1,8 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpsPilot.Application\OpsPilot.Application.csproj" />
+    <ProjectReference Include="..\OpsPilot.Domain\OpsPilot.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

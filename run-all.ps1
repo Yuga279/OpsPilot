@@ -1,0 +1,118 @@
+$ErrorActionPreference = 'Stop'
+
+$repositoryRoot = $PSScriptRoot
+$ports = Import-PowerShellDataFile -Path (Join-Path $repositoryRoot 'config\ports.psd1')
+$voltaHome = Join-Path $env:ProgramFiles 'Volta'
+$voltaBin = Join-Path $env:LOCALAPPDATA 'Volta\bin'
+if (Test-Path -LiteralPath (Join-Path $voltaHome 'volta.exe') -PathType Leaf) {
+    $env:Path = "$voltaBin;$voltaHome;$env:Path"
+}
+
+$apps = @(
+    [pscustomobject]@{
+        Name = 'React frontend'
+        Directory = 'frontend\opspilot-web'
+        Script = 'run.ps1'
+        Environment = '.env'
+        Url = "http://localhost:$($ports.Frontend)"
+    },
+    [pscustomobject]@{
+        Name = '.NET API'
+        Directory = 'backend\OpsPilot.Api'
+        Script = 'run.ps1'
+        Environment = '.env'
+        Url = "http://localhost:$($ports.Api)"
+    },
+    [pscustomobject]@{
+        Name = '.NET worker'
+        Directory = 'backend\OpsPilot.Worker'
+        Script = 'run.ps1'
+        Environment = '.env'
+        Url = "http://localhost:$($ports.Worker)"
+    },
+    [pscustomobject]@{
+        Name = 'RAG API'
+        Directory = 'ai-platform\rag-service'
+        Script = 'run.ps1'
+        Environment = '.env'
+        Url = "http://127.0.0.1:$($ports.Rag)"
+    },
+    [pscustomobject]@{
+        Name = 'Agent Runtime'
+        Directory = 'ai-platform\agent-runtime'
+        Script = 'run.ps1'
+        Environment = '.env'
+        Url = "http://127.0.0.1:$($ports.Agent)"
+    }
+)
+
+$missing = @()
+foreach ($app in $apps) {
+    $appDirectory = Join-Path $repositoryRoot $app.Directory
+    $scriptPath = Join-Path $appDirectory $app.Script
+    $environmentPath = Join-Path $appDirectory $app.Environment
+
+    if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
+        $missing += "Launcher not found: $scriptPath"
+    }
+    if (-not (Test-Path -LiteralPath $environmentPath -PathType Leaf)) {
+        $missing += "Environment file not found: $environmentPath (create it from that app's .env.example and configure it)"
+    }
+}
+
+foreach ($commandName in @('dotnet', 'node', 'npm', 'uv', 'powershell.exe')) {
+    if (-not (Get-Command $commandName -ErrorAction SilentlyContinue)) {
+        $missing += "Required command not found: $commandName"
+    }
+}
+
+$frontendDirectory = Join-Path $repositoryRoot 'frontend\opspilot-web'
+$frontendPackage = Get-Content -LiteralPath (Join-Path $frontendDirectory 'package.json') -Raw | ConvertFrom-Json
+$expectedNodeVersion = $frontendPackage.volta.node
+Push-Location $frontendDirectory
+try {
+    $actualNodeVersion = $null
+    try {
+        $actualNodeVersion = (& node --version 2>$null | Out-String).Trim()
+    }
+    catch {
+        $actualNodeVersion = $null
+    }
+    if ($LASTEXITCODE -ne 0 -or $actualNodeVersion -ne "v$expectedNodeVersion") {
+        $missing += "Frontend requires Node.js $expectedNodeVersion from package.json; detected '$actualNodeVersion'. Install Volta or the pinned Node.js version."
+    }
+
+    $npmVersion = $null
+    try {
+        $npmVersion = (& npm --version 2>$null | Out-String).Trim()
+    }
+    catch {
+        $npmVersion = $null
+    }
+    if ($LASTEXITCODE -ne 0 -or $npmVersion -notmatch '^\d+\.' -or [int]($npmVersion -split '\.')[0] -lt 7) {
+        $missing += 'A working npm version 7 or newer is required for the frontend.'
+    }
+}
+finally {
+    Pop-Location
+}
+
+if ($missing.Count -gt 0) {
+    throw "Cannot start all OpsPilot applications:`n - $($missing -join "`n - ")"
+}
+
+foreach ($app in $apps) {
+    $appDirectory = Join-Path $repositoryRoot $app.Directory
+    $scriptPath = Join-Path $appDirectory $app.Script
+    $arguments = '-NoProfile -NoExit -ExecutionPolicy Bypass -File "{0}"' -f $scriptPath
+    $process = Start-Process `
+        -FilePath 'powershell.exe' `
+        -ArgumentList $arguments `
+        -WorkingDirectory $appDirectory `
+        -PassThru
+
+    Write-Host ("Started {0} (PID {1}) - {2}" -f $app.Name, $process.Id, $app.Url)
+}
+
+Write-Host 'Each application is running in its own PowerShell window. Close a window or press Ctrl+C there to stop that application.'
+Write-Host 'The .NET API and worker require SQL Server and the OpsPilot database to be available.'

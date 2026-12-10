@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.405
+      - name: Restore
+        run: dotnet restore backend/OpsPilot.sln
+      - name: Build
+        run: dotnet build backend/OpsPilot.sln --no-restore --configuration Release
+      - name: Test
+        run: dotnet test backend/OpsPilot.sln --no-build --configuration Release
+      - name: Verify contract snapshots
+        shell: pwsh
+        run: |
+          Get-Content contracts/public/opspilot-api.v1.json | ConvertFrom-Json | Out-Null
+          Get-Content contracts/internal/opspilot-rag.v1.json | ConvertFrom-Json | Out-Null
+          Get-Content contracts/internal/opspilot-agent-runtime.v1.json | ConvertFrom-Json | Out-Null
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/opspilot-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: npm
+          cache-dependency-path: frontend/opspilot-web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: ai-platform/uv.lock
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      - name: Test Agent Runtime
+        working-directory: ai-platform
+        run: |
+          uv sync --locked --package opspilot-agent-runtime
+          uv run --locked --package opspilot-agent-runtime pytest agent-runtime/tests
+      - name: Test RAG API
+        working-directory: ai-platform
+        run: |
+          uv sync --locked --package opspilot-rag-service
+          uv run --locked --package opspilot-rag-service pytest rag-service/tests

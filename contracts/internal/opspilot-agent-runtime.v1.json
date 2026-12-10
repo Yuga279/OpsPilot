@@ -1,0 +1,18 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "OpsPilot Agent Runtime Internal API", "version": "1.0.0" },
+  "paths": {
+    "/internal/v1/diagnostics/ping": {
+      "post": {
+        "parameters": [
+          { "name": "X-Correlation-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Request-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Tenant-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "traceparent", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Context echo" }, "400": { "description": "Missing context" }, "401": { "description": "Invalid service token" } }
+      }
+    }
+  }
+}

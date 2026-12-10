@@ -1,0 +1,134 @@
+# Phase 6 — Reliability and evaluation
+
+## Goal
+
+Demonstrate that the end-to-end system is observable, secure, and behaves
+predictably under dependency failures and repeated work.
+
+## Entry criteria
+
+- Phases 1.2 through 5 accepted.
+- The decisions below are recorded as accepted ADRs (2026-12-10).
+
+Tracing, correlation IDs, structured logs, and `/metrics` endpoints already
+exist from Phase 1.2. This phase adds the monitoring stack, the full metric
+set, and the system-wide test and evaluation suites.
+
+## Decisions
+
+All rows were accepted on 2026-12-10 and are recorded in the linked ADRs.
+Change one only through a new ADR that supersedes it, and update this table in
+the same change.
+
+| Decision | Choice | ADR |
+|---|---|---|
+| Local monitoring stack | Prometheus and Grafana as Windows binaries, configured from `infrastructure/prometheus/` and `infrastructure/grafana/` (data source and dashboards provisioned from files), started by a script. No Docker. | [ADR 0029](../adr/0029-local-observability-stack.md) |
+| End-to-end environment | A script starts the five apps on test ports with test environment files against a disposable database. CI runs the same suite with a SQL Server service container. | [ADR 0015](../adr/0015-test-strategy-and-failure-injection.md) |
+| Failure injection | Configuration-driven fault handlers on .NET outbound HTTP, the simulation executor, and the Python provider clients, enabled only in Development and tests. Process kill and restart for crash tests; invalid connection settings for SQL outages. | [ADR 0015](../adr/0015-test-strategy-and-failure-injection.md) |
+| UI end-to-end tests | One Playwright smoke test of the demo flow. | [ADR 0015](../adr/0015-test-strategy-and-failure-injection.md) |
+| Agent evaluation set | The Phase 4 scenario plus at least 2 variants where a different cause is true, for example an Inventory API database CPU spike with an unrelated deployment, and a Notification API third-party outage. | [ADR 0030](../adr/0030-evaluation-datasets-and-thresholds.md) |
+| Evaluation thresholds | RAG: the Phase 2 thresholds. Agent: correct top-1 root cause in at least 80% of runs; schema-valid output, evidence-link validity, citation validity, and allowlisted proposals all at 100%. | [ADR 0030](../adr/0030-evaluation-datasets-and-thresholds.md) |
+
+## Work items
+
+### Failure injection and reliability
+
+| Failure | How it is injected | Expected behaviour |
+|---|---|---|
+| SQL Server unavailable | Invalid connection setting or stopped service | Readiness returns 503; requests fail with ProblemDetails; no partial writes; the outbox resumes after recovery. |
+| RAG API down during indexing | Stop the process | Retries with backoff; succeeds after restart; dead-letters after the maximum attempts with a visible document failure. |
+| RAG API down during investigation | Stop the process | The knowledge step fails or degrades visibly; hypotheses without citations are `Unverified`; nothing is invented. |
+| Agent Runtime crash mid-run | Kill the process | The run resumes from its checkpoint on redispatch or ends `TimedOut`; it is never stuck. |
+| OpenRouter timeout, 429, or 5xx | Fault handler | The Gemini fallback is used and recorded; authentication errors are not hidden. |
+| Pinecone unavailable | Fault handler | Search returns a typed error; indexing retries. |
+| Duplicate delivery | Re-enqueue the same outbox message | One effect. |
+| Duplicate approval decision or execute message | Repeat the request or message | One execution. |
+| Executor timeout | Executor fault hook | `Unknown`, then reconciled without a second apply. |
+| Approval rejected, expired, or changed | Normal API calls | No execution. |
+
+- Verify outbox durability across worker and API restarts, and that task and
+  action state can always be reconciled.
+- Health and readiness reflect required dependencies without disclosing
+  secrets.
+
+### Observability
+
+- Install and configure Prometheus and Grafana locally and scrape every
+  backend `/metrics` endpoint.
+- Metrics from the prompt: HTTP count, error rate, and latency; RAG,
+  embedding, LLM, and Pinecone latency; token usage; investigation duration;
+  tool invocations; approval wait time; remediation success rate. Also
+  outbox backlog, dead letters, and fallback-model use.
+- Commit a Grafana dashboard for OpsPilot itself as JSON. Keep OpsPilot's own
+  metrics separate from the simulated system's evidence: simulated numbers
+  are never exported as OpsPilot metrics.
+- Each acceptance scenario has one trace across the API, worker, and Python
+  services.
+- An automated check confirms that known test secrets never appear in logs.
+
+### Evaluation
+
+- RAG: rerun the Phase 2 evaluation, add questions for any new runbooks, and
+  report against the thresholds.
+- Agent: run each scenario at least 5 times with the real model. Report top-1
+  accuracy, validity rates, mean duration, and LLM calls and tokens per run,
+  with the provider and model used.
+- Store reports in `ai-platform/evaluation/reports/` with the date,
+  configuration, and raw results.
+
+### Security verification
+
+- Tenant isolation: every endpoint that takes an ID returns 404 for another
+  tenant's resource; list endpoints never include another tenant's data; RAG
+  queries never cross namespaces.
+- Roles: every endpoint, called with each role, matches the Phase 1.2 role
+  matrix.
+- Internal routes reject missing or wrong service tokens and user cookies.
+- Uploads: oversized files, wrong types, renamed executables, malformed and
+  encrypted PDFs, and decompression bombs are rejected.
+- Prompt injection: payloads in documents, incident descriptions, logs, and
+  retrieved passages cause no policy bypass, no non-allowlisted proposal, no
+  execution without approval, and no invalid output.
+- Run the approval-binding suite from Phase 5 against the full system.
+- CI dependency audits (.NET, Python, npm) and secret scanning with no
+  unresolved high or critical findings, or documented exceptions.
+- Complete the threat model: threats per trust boundary, mitigations mapped
+  to tests, and residual risks.
+
+### Documentation
+
+- Final setup guide, a demo script for the end-to-end scenario, known
+  limitations, and the gaps before production: OIDC, hosting, secrets
+  management, mTLS or workload identity, and a durable checkpointer.
+
+## Acceptance gate
+
+Demonstrate safe and auditable behaviour for a failed dependency, a timeout, a
+duplicate request, a rejected approval, and a failed or ambiguous simulated
+action. Show actual test results with the matching metrics and traces.
+
+- [x] Decisions accepted and recorded as ADRs 0015, 0029, and 0030.
+- [ ] Every row of the failure-injection table passes with test output.
+- [ ] Prometheus and Grafana running locally with the committed dashboard.
+- [ ] RAG and agent evaluation reports meet the thresholds or record the
+  gaps.
+- [ ] Isolation, role, internal-auth, upload, prompt-injection, and
+  approval-binding suites pass.
+- [ ] Playwright smoke test passes in CI.
+- [ ] Threat model and final documentation complete.
+
+## Exit artifacts
+
+- Repeatable end-to-end and failure-injection suites.
+- RAG and agent evaluation reports.
+- Prometheus configuration, Grafana dashboard, and the full metric set.
+- Security test suites.
+- Threat model with tested mitigations and residual risks.
+- Final setup, demo, and limitation documentation.
+- Validation evidence added to the ADRs linked above.
+
+## Out of scope
+
+- Production hosting and OIDC integration.
+- Load testing beyond basic timing measurements.
+- Real infrastructure or monitoring integrations.
