@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatRelative, humanize } from './format'
+import { formatDuration, formatRelative, humanize } from './format'
 import { parseRoute, sectionOf } from './routing'
 
 describe('humanize', () => {
@@ -34,5 +34,14 @@ describe('parseRoute', () => {
     expect(parseRoute('#main-content')).toEqual({ name: 'not-found' })
     expect(parseRoute('#incidents/a/b')).toEqual({ name: 'not-found' })
     expect(parseRoute('#search/x')).toEqual({ name: 'not-found' })
+  })
+})
+
+describe('formatDuration', () => {
+  it('formats minutes, hours and days compactly', () => {
+    expect(formatDuration(45)).toBe('45m')
+    expect(formatDuration(90)).toBe('1h 30m')
+    expect(formatDuration(120)).toBe('2h')
+    expect(formatDuration(3000)).toBe('2d 2h')
   })
 })

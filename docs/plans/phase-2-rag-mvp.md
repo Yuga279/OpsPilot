@@ -171,7 +171,18 @@ The evaluation report shows measured results against the agreed thresholds.
   recall@5 0.976, MRR@5 0.841, citation validity 1.0, leakage 0; 119 chunks
   indexed and all 120 vectors deleted afterwards. Run with `--delay 12`
   to stay under the Gemini rate limit.
-- [ ] End-to-end walkthrough in the UI with all five apps running.
+- [x] End-to-end walkthrough in the UI with all five apps running.
+  Run 2026-12-10 against live Gemini embeddings and Pinecone. Headless
+  Chrome drove the real UI over the DevTools protocol, signed in as Engineer,
+  and uploaded `datasets/runbooks/payment-api-db-connection-pool-exhaustion.md`.
+  The document reached `Indexed` with 10 chunks. The question "How do I
+  mitigate database connection pool exhaustion on the Payment API?" returned
+  that runbook as the top three passages (scores 0.859, 0.851 and 0.835, with
+  heading paths). The top result's link opened the stored document. The
+  browser reported no console errors, exceptions or 5xx responses. Follow-ups
+  that don't block this gate: search returns low-scoring passages from
+  unrelated documents (there is no score floor), and very long PDF passages
+  are shown in full.
 
 ### Implementation status (2026-12-10)
 
