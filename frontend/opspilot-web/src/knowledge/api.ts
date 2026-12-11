@@ -1,4 +1,4 @@
-import { env } from '../config/env'
+import { apiFetch } from '../api/client'
 import type { KnowledgeDocument, KnowledgeDocumentPage, KnowledgeSearchResponse } from './types'
 
 export const maxUploadBytes = 10 * 1024 * 1024
@@ -31,7 +31,7 @@ async function toError(response: Response, fallback: string): Promise<ApiError> 
 }
 
 async function request<T>(path: string, init: RequestInit, fallback: string): Promise<T> {
-  const response = await fetch(`${env.apiBaseUrl}${path}`, { credentials: 'include', ...init })
+  const response = await apiFetch(path, init)
   if (!response.ok) throw await toError(response, `${fallback} (HTTP ${response.status}).`)
   return await response.json() as T
 }

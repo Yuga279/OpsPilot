@@ -42,6 +42,7 @@ Numbering starts at 0004; ADRs 0001–0003 were never written.
 | [0028](./0028-incident-report-generation.md) | Incident report generation | Accepted | 5 |
 | [0029](./0029-local-observability-stack.md) | Local observability stack | Accepted | 6 |
 | [0030](./0030-evaluation-datasets-and-thresholds.md) | Evaluation datasets and thresholds | Accepted | 2, 6 |
+| [0031](./0031-production-hosting-and-data-plane.md) | Production hosting, data plane, and security boundary | Accepted | Production deployment |
 
 "Phase plans" names the plans whose decision tables link to the ADR.
 
@@ -56,8 +57,9 @@ These were settled before ADR numbering began and have no ADR file:
 - The worker is a .NET Worker Service using the .NET-owned SQL Server
   transactional outbox for local dispatch; do not add a broker for the local
   MVP without a new decision.
-- Local development is Windows-hosted without Docker. Production hosting is
-  undecided.
+- Local development is Windows-hosted without Docker. Production hosting was
+  originally undecided and is now recorded in
+  [ADR 0031](./0031-production-hosting-and-data-plane.md).
 
 The shared Pinecone index with a namespace per tenant, listed here before, is
 now part of [ADR 0017](./0017-pinecone-index-configuration.md).
@@ -79,9 +81,9 @@ now part of [ADR 0017](./0017-pinecone-index-configuration.md).
 - **Production service identity.** mTLS or workload identity, and the exact
   cross-service transport. Local bearer tokens are accepted (ADRs 0008 and
   0016).
-- **Production hosting.** Hosting platform, secrets management, database
-  edition, and OIDC provider. ADR 0011 defines the claims an OIDC provider
-  must supply.
+- **Production hosting.** Decided in [ADR 0031](./0031-production-hosting-and-data-plane.md)
+  (Path A: managed SQL Server, Render application services, Cloudflare static
+  frontend and private R2 storage, and OIDC per [ADR 0011](./0011-development-authentication.md)).
 
 Do not treat a sample environment value as proof of provider access, model
 availability, cost, or Pinecone compatibility.

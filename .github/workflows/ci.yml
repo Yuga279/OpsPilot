@@ -2,11 +2,12 @@ name: CI
 
 on:
   push:
-   branches: -main
-  
+    branches:
+      - main
   pull_request:
-   branches: -main
-   types:
+    branches:
+      - main
+    types:
       - opened
       - synchronize
       - reopened
@@ -62,7 +63,12 @@ jobs:
       - name: Restore
         run: dotnet restore backend/OpsPilot.Tests/OpsPilot.Tests.csproj
       - name: Run SQL Server integration tests
-        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests"
+        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests"
+      - name: Exercise release migration CLI against master test database
+        shell: pwsh
+        run: |
+          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_SQL_CONNECTION"
+          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_SQL_CONNECTION" --verify
 
   frontend:
     runs-on: ubuntu-latest
@@ -79,9 +85,16 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npm run build
+      - name: Build development bundle
+        run: npm run build
         env:
           VITE_API_BASE_URL: http://localhost:5270
+          VITE_AUTH_MODE: development
+      - name: Build production OIDC bundle
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: https://api.example.com
+          VITE_AUTH_MODE: oidc
 
   python:
     runs-on: ubuntu-latest
@@ -110,3 +123,50 @@ jobs:
       - name: Verify RAG contract snapshot
         working-directory: ai-platform
         run: uv run --locked --package opspilot-rag-service python rag-service/scripts/export_openapi.py --check
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build all production container images
+        run: |
+          docker build -f backend/OpsPilot.Api/Dockerfile -t opspilot-api:ci .
+          docker build -f backend/OpsPilot.Worker/Dockerfile -t opspilot-worker:ci .
+          docker build -f ai-platform/rag-service/Dockerfile -t opspilot-rag:ci ai-platform
+          docker build -f ai-platform/agent-runtime/Dockerfile -t opspilot-agent:ci ai-platform
+      - name: Probe container liveness endpoints on Linux
+        run: |
+          set -euo pipefail
+          probe() {
+            local name="$1"
+            local image="$2"
+            local port="$3"
+            shift 3
+            docker run -d --rm --name "$name" -p "${port}:${port}" "$@" "$image"
+            trap 'docker stop "$name" >/dev/null 2>&1 || true' RETURN
+            for i in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:${port}/health/live" >/dev/null; then
+                echo "${name} /health/live succeeded"
+                docker stop "$name" >/dev/null 2>&1 || true
+                trap - RETURN
+                return 0
+              fi
+              sleep 1
+            done
+            docker logs "$name" || true
+            return 1
+          }
+
+          probe opspilot-rag opspilot-rag:ci 18001 -e PORT=18001
+          probe opspilot-agent opspilot-agent:ci 18002 -e PORT=18002 -e CHECKPOINT_DB_PATH=/tmp/checkpoints.sqlite
+          probe opspilot-api opspilot-api:ci 18080 \
+            -e PORT=18080 \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e ConnectionStrings__Default="Server=127.0.0.1,1433;Database=OpsPilot;User Id=sa;Password=unused;Encrypt=False" \
+            -e Frontend__Origin="https://app.example.com" \
+            -e Auth__Oidc__Authority="https://idp.example.test" \
+            -e Auth__Oidc__ClientId="opspilot-web"
+          probe opspilot-worker opspilot-worker:ci 18081 \
+            -e PORT=18081 \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e ConnectionStrings__Default="Server=127.0.0.1,1433;Database=OpsPilot;User Id=sa;Password=unused;Encrypt=False"

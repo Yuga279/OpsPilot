@@ -1,0 +1,171 @@
+name: Release and Deploy
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      required_schema_version:
+        description: Expected schema migration filename (e.g. 003-investigations.sql)
+        required: true
+        default: 003-investigations.sql
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  publish-artifacts:
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      api_digest: ${{ steps.api.outputs.digest }}
+      worker_digest: ${{ steps.worker.outputs.digest }}
+      rag_digest: ${{ steps.rag.outputs.digest }}
+      agent_digest: ${{ steps.agent.outputs.digest }}
+      migrations_digest: ${{ steps.migrations.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push opspilot-api
+        id: api
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/OpsPilot.Api/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/opspilot-api:${{ github.ref_name }}
+      - name: Build and push opspilot-worker
+        id: worker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/OpsPilot.Worker/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/opspilot-worker:${{ github.ref_name }}
+      - name: Build and push opspilot-rag
+        id: rag
+        uses: docker/build-push-action@v6
+        with:
+          context: ai-platform
+          file: ai-platform/rag-service/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/opspilot-rag:${{ github.ref_name }}
+      - name: Build and push opspilot-agent-runtime
+        id: agent
+        uses: docker/build-push-action@v6
+        with:
+          context: ai-platform
+          file: ai-platform/agent-runtime/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/opspilot-agent-runtime:${{ github.ref_name }}
+      - name: Package migrations artifact
+        id: migrations
+        run: |
+          dotnet publish backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release --output release-migrations
+          sha256sum release-migrations/OpsPilot.Migrations.dll | tee migrations-checksum.txt
+          echo "digest=$(cut -d' ' -f1 migrations-checksum.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-migrations-${{ github.ref_name }}
+          path: |
+            release-migrations/
+            migrations-checksum.txt
+
+  deploy:
+    needs: publish-artifacts
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: npm
+          cache-dependency-path: frontend/opspilot-web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-migrations-${{ github.ref_name }}
+          path: release-artifacts
+      - name: Run database schema migrations
+        env:
+          ConnectionStrings__Default: ${{ secrets.SQL_CONNECTION_STRING }}
+        run: |
+          if [ -z "$ConnectionStrings__Default" ]; then
+            echo "SQL_CONNECTION_STRING secret is required for database migration." >&2
+            exit 1
+          fi
+          dotnet release-artifacts/release-migrations/OpsPilot.Migrations.dll | tee migration-output.log
+          dotnet release-artifacts/release-migrations/OpsPilot.Migrations.dll --verify | tee -a migration-output.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: migration-log-${{ inputs.environment || 'staging' }}-${{ github.ref_name }}
+          path: migration-output.log
+      - name: Deploy Render services in dependency order (RAG & Agent -> API -> Worker)
+        env:
+          RENDER_DEPLOY_HOOK_RAG: ${{ secrets.RENDER_DEPLOY_HOOK_RAG }}
+          RENDER_DEPLOY_HOOK_AGENT: ${{ secrets.RENDER_DEPLOY_HOOK_AGENT }}
+          RENDER_DEPLOY_HOOK_API: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+          RENDER_DEPLOY_HOOK_WORKER: ${{ secrets.RENDER_DEPLOY_HOOK_WORKER }}
+        run: |
+          set -euo pipefail
+          trigger_hook() {
+            local label="$1"
+            local url="$2"
+            if [ -n "$url" ]; then
+              echo "Triggering Render deploy for $label"
+              curl -fsS -X POST "$url"
+            else
+              echo "Skipping $label: deploy hook secret not configured."
+            fi
+          }
+          trigger_hook "opspilot-rag" "$RENDER_DEPLOY_HOOK_RAG"
+          trigger_hook "opspilot-agent-runtime" "$RENDER_DEPLOY_HOOK_AGENT"
+          trigger_hook "opspilot-api" "$RENDER_DEPLOY_HOOK_API"
+          trigger_hook "opspilot-worker" "$RENDER_DEPLOY_HOOK_WORKER"
+      - name: Build and deploy Cloudflare frontend
+        working-directory: frontend/opspilot-web
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_AUTH_MODE: oidc
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: |
+          npm ci
+          npm run build
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_PAGES_PROJECT" ]; then
+            npx wrangler pages deploy dist --project-name="$CLOUDFLARE_PAGES_PROJECT"
+          else
+            echo "Skipping Cloudflare Pages upload: credentials or project variable not configured."
+          fi
+      - name: Run post-deploy smoke verification
+        shell: pwsh
+        env:
+          OPSPILOT_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          OPSPILOT_SMOKE_COOKIE: ${{ secrets.OPSPILOT_SMOKE_COOKIE }}
+        run: |
+          if [ -n "$env:OPSPILOT_API_BASE_URL" ]; then
+            ./scripts/Test-ProductionSmoke.ps1 -ApiBaseUrl $env:OPSPILOT_API_BASE_URL -SessionCookie $env:OPSPILOT_SMOKE_COOKIE
+          else
+            echo "Skipping remote smoke test: VITE_API_BASE_URL variable not configured."
+          fi

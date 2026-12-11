@@ -1,0 +1,166 @@
+# Render Blueprint for OpsPilot (Path A: managed SQL Server + Cloudflare Pages + Cloudflare R2 + Pinecone).
+# The RAG API, Agent Runtime, and Worker are private services with no public route; only the API is public.
+# Deploy order in release automation: DB migrations -> RAG & Agent Runtime -> API -> Worker -> Frontend.
+services:
+  - type: pserv
+    name: opspilot-rag
+    runtime: docker
+    dockerfilePath: ai-platform/rag-service/Dockerfile
+    dockerContext: ai-platform
+    healthCheckPath: /health/ready
+    envVars:
+      - key: PORT
+        value: "8001"
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: EMBEDDING_DIMENSION
+        value: "768"
+      - key: EMBEDDING_CONFIG_VERSION
+        value: v1
+      - key: PINECONE_INDEX_NAME
+        value: opspilot-gemini-embedding-2-768-v1
+      - key: PINECONE_INDEX_EMBEDDING_IDENTITY
+        value: gemini/gemini-embedding-2/768/v1
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: PINECONE_API_KEY
+        sync: false
+      - key: AGENT_RUNTIME_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_WORKER_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_API_TO_RAG_TOKEN
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+
+  - type: pserv
+    name: opspilot-agent-runtime
+    runtime: docker
+    dockerfilePath: ai-platform/agent-runtime/Dockerfile
+    dockerContext: ai-platform
+    healthCheckPath: /health/ready
+    # SQLite checkpointer (ADR 0023) requires exactly one runtime instance attached to a persistent disk.
+    numInstances: 1
+    disk:
+      name: opspilot-checkpoints
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8002"
+      - key: CHECKPOINT_DB_PATH
+        value: /var/data/checkpoints.sqlite
+      - key: OPENROUTER_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: OPENROUTER_MODEL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_FALLBACK_ENABLED
+        value: "true"
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RAG_SERVICE_URL
+        sync: false # Set to internal URL, e.g. http://opspilot-rag:8001
+      - key: DOTNET_API_URL
+        sync: false # Set to internal URL, e.g. http://opspilot-api:8080
+      - key: AGENT_RUNTIME_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_WORKER_TO_AGENT_TOKEN
+        sync: false
+      - key: AGENT_RUNTIME_TO_API_TOKEN
+        sync: false
+
+  - type: web
+    name: opspilot-api
+    runtime: docker
+    dockerfilePath: backend/OpsPilot.Api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    preDeployCommand: /migrations/OpsPilot.Migrations
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: DevAuth__Enabled
+        value: "false"
+      - key: Database__RequiredSchemaVersion
+        value: 003-investigations.sql
+      - key: ConnectionStrings__Default
+        sync: false
+      - key: Frontend__Origin
+        sync: false # Exact custom domain origin, e.g. https://app.example.com
+      - key: Auth__Oidc__Authority
+        sync: false
+      - key: Auth__Oidc__ClientId
+        sync: false
+      - key: Auth__Oidc__ClientSecret
+        sync: false
+      - key: Auth__Oidc__SubjectClaim
+        value: sub
+      - key: Auth__Oidc__TenantClaim
+        value: tenant_id
+      - key: Auth__Oidc__RoleClaim
+        value: role
+      - key: RAG_SERVICE_URL
+        sync: false # Set to internal URL, e.g. http://opspilot-rag:8001
+      - key: DOTNET_API_TO_RAG_TOKEN
+        sync: false
+      - key: AGENT_RUNTIME_TO_API_TOKEN
+        sync: false
+      - key: DocumentStorage__Provider
+        value: R2
+      - key: DocumentStorage__R2__Endpoint
+        sync: false
+      - key: DocumentStorage__R2__Bucket
+        sync: false
+      - key: DocumentStorage__R2__AccessKeyId
+        sync: false
+      - key: DocumentStorage__R2__SecretAccessKey
+        sync: false
+      - key: DocumentStorage__R2__Prefix
+        value: documents
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+
+  - type: pserv
+    name: opspilot-worker
+    runtime: docker
+    dockerfilePath: backend/OpsPilot.Worker/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: "8080"
+      - key: Database__RequiredSchemaVersion
+        value: 003-investigations.sql
+      - key: ConnectionStrings__Default
+        sync: false
+      - key: RAG_SERVICE_URL
+        sync: false # Set to internal URL, e.g. http://opspilot-rag:8001
+      - key: AGENT_RUNTIME_URL
+        sync: false # Set to internal URL, e.g. http://opspilot-agent-runtime:8002
+      - key: DOTNET_WORKER_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_WORKER_TO_AGENT_TOKEN
+        sync: false
+      - key: DocumentStorage__Provider
+        value: R2
+      - key: DocumentStorage__R2__Endpoint
+        sync: false
+      - key: DocumentStorage__R2__Bucket
+        sync: false
+      - key: DocumentStorage__R2__AccessKeyId
+        sync: false
+      - key: DocumentStorage__R2__SecretAccessKey
+        sync: false
+      - key: DocumentStorage__R2__Prefix
+        value: documents
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false

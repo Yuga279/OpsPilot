@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
@@ -46,8 +48,27 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.Name = "__Host-OpsPilot.Antiforgery";
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+    options.HeaderName = "X-OpsPilot-Antiforgery";
+});
+builder.Services.AddScoped<CookieAntiforgeryFilter>();
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
+    options.Filters.AddService<CookieAntiforgeryFilter>());
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    // Render and Cloudflare sit in front of the container on dynamic proxy IPs; clear default loopback-only restrictions.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAuditWriter, AuditWriter>();
@@ -57,6 +78,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException("ConnectionStrings:Default must be configured.");
 }
+
+await SchemaVersionVerifier.VerifyRequiredVersionAsync(
+    connectionString,
+    builder.Configuration["Database:RequiredSchemaVersion"]);
 
 builder.Services.AddDbContext<OpsPilotDbContext>(options =>
 {
@@ -71,34 +96,64 @@ builder.Services.AddScoped(serviceProvider =>
     return new OpsPilotDbContext(serviceProvider.GetRequiredService<DbContextOptions<OpsPilotDbContext>>(), tenantId, serviceProvider.GetRequiredService<TimeProvider>());
 });
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-                .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
-                    {
-                        options.Cookie.Name = "OpsPilot.Auth";
-                        options.Cookie.HttpOnly = true;
-                        options.Cookie.SameSite = SameSiteMode.Strict;
-                        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-                        options.Events.OnRedirectToLogin = context =>
-                        {
-                            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                            return Task.CompletedTask;
-                        };
-                        options.Events.OnRedirectToAccessDenied = context =>
-                        {
-                            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                            return Task.CompletedTask;
-                        };
-                    })
-                .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ServiceTokenAuthenticationHandler>(
-                    ServiceTokenDefaults.Scheme, _ => { });
+var productionOidc = !builder.Environment.IsDevelopment();
+var authentication = builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        // Keep API challenges on the cookie scheme (401 Unauthorized); GET /api/auth/sign-in explicitly challenges OIDC.
+        options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    })
+    .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
+    {
+        options.Cookie.Name = "OpsPilot.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+    });
+
+if (productionOidc)
+{
+    var authority = builder.Configuration["Auth:Oidc:Authority"];
+    var clientId = builder.Configuration["Auth:Oidc:ClientId"];
+    if (string.IsNullOrWhiteSpace(authority) || string.IsNullOrWhiteSpace(clientId))
+        throw new InvalidOperationException("Auth:Oidc:Authority and Auth:Oidc:ClientId must be configured outside Development.");
+
+    authentication.AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
+    {
+        options.Authority = authority;
+        options.ClientId = clientId;
+        options.ClientSecret = builder.Configuration["Auth:Oidc:ClientSecret"];
+        options.ResponseType = "code";
+        options.UsePkce = true;
+        options.SaveTokens = false;
+        options.MapInboundClaims = false;
+        options.GetClaimsFromUserInfoEndpoint = false;
+        options.Events.OnTokenValidated = OidcClaimsTransformer.TransformAsync;
+    });
+}
+
+authentication.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ServiceTokenAuthenticationHandler>(
+    ServiceTokenDefaults.Scheme, _ => { });
 
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 
 // The simulation engine is pure and holds only the embedded scenario (ADR 0007).
 builder.Services.AddSingleton(new SimulationEngine(ScenarioCatalog.Default));
 
-var documentStorageRoot = LocalDiskDocumentStore.ResolveRoot(builder.Configuration);
-builder.Services.AddSingleton<IDocumentStore>(new LocalDiskDocumentStore(documentStorageRoot));
+builder.Services.AddSingleton<IDocumentStore>(_ => DocumentStoreFactory.Create(builder.Configuration));
 
 // Interactive search calls the RAG API directly with a 10-second timeout (ADR 0016).
 var ragOptions = new RagClientOptions
@@ -166,11 +221,15 @@ builder.Services.AddCors(options => options
 
 var app = builder.Build();
 
+// Fail deployment startup for an invalid R2 configuration rather than during the first document upload.
+_ = app.Services.GetRequiredService<IDocumentStore>();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseCors();
 app.UseAuthentication();

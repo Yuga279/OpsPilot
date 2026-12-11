@@ -1,11 +1,71 @@
 import { env } from '../config/env'
 
-export async function api<T>(path: string, init?: RequestInit): Promise<{ response: Response; value: T }> {
+let antiforgeryToken: string | null = null
+
+export function clearAntiforgeryToken(): void {
+  antiforgeryToken = null
+}
+
+async function getAntiforgeryToken(forceRefresh = false): Promise<string> {
+  if (antiforgeryToken && !forceRefresh) return antiforgeryToken
+
+  const response = await fetch(`${env.apiBaseUrl}/api/auth/antiforgery`, { credentials: 'include' })
+  const body = await response.json().catch(() => undefined) as { token?: unknown } | undefined
+  if (!response.ok || typeof body?.token !== 'string' || !body.token) {
+    throw new Error('Unable to obtain an antiforgery token.')
+  }
+  antiforgeryToken = body.token
+  return antiforgeryToken
+}
+
+function isMutatingMethod(method: string): boolean {
+  return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+}
+
+function toHeaderRecord(input?: HeadersInit): Record<string, string> {
+  if (!input) return {}
+  if (input instanceof Headers) return Object.fromEntries(input.entries())
+  if (Array.isArray(input)) return Object.fromEntries(input)
+  return { ...input }
+}
+
+function hasHeader(headers: Record<string, string>, name: string): boolean {
+  const lower = name.toLowerCase()
+  return Object.keys(headers).some(key => key.toLowerCase() === lower)
+}
+
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const method = (init?.method || 'GET').toUpperCase()
+  const headers = toHeaderRecord(init?.headers)
+  if (init?.body && !(init.body instanceof FormData) && !hasHeader(headers, 'Content-Type')) {
+    headers['Content-Type'] = 'application/json'
+  }
+  const needsAntiforgery = env.authMode === 'oidc' && isMutatingMethod(method)
+  if (needsAntiforgery) {
+    headers['X-OpsPilot-Antiforgery'] = await getAntiforgeryToken()
+  }
   const response = await fetch(`${env.apiBaseUrl}${path}`, {
     credentials: 'include',
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers,
   })
+  if (needsAntiforgery && response.status === 400) {
+    const problem = await response.clone().json().catch(() => undefined) as { type?: string } | undefined
+    if (problem?.type === 'https://opspilot.local/problems/antiforgery_validation_failed') {
+      clearAntiforgeryToken()
+      headers['X-OpsPilot-Antiforgery'] = await getAntiforgeryToken(true)
+      return fetch(`${env.apiBaseUrl}${path}`, {
+        credentials: 'include',
+        ...init,
+        headers,
+      })
+    }
+  }
+  return response
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<{ response: Response; value: T }> {
+  const response = await apiFetch(path, init)
   const value = await response.json().catch(() => undefined) as T
   return { response, value }
 }

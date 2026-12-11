@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -26,6 +26,7 @@
     <ProjectReference Include="..\OpsPilot.Application\OpsPilot.Application.csproj" />
     <ProjectReference Include="..\OpsPilot.Domain\OpsPilot.Domain.csproj" />
     <ProjectReference Include="..\OpsPilot.Infrastructure\OpsPilot.Infrastructure.csproj" />
+    <ProjectReference Include="..\OpsPilot.Migrations\OpsPilot.Migrations.csproj" />
     <ProjectReference Include="..\OpsPilot.Worker\OpsPilot.Worker.csproj" />
   </ItemGroup>
 

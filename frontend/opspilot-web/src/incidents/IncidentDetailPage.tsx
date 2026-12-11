@@ -1,7 +1,6 @@
 import * as React from 'react'
-import { api } from '../api/client'
+import { api, apiFetch } from '../api/client'
 import type { Incident, IncidentEvent, Me } from '../api/types'
-import { env } from '../config/env'
 import { formatDateTime, formatRelative, humanize } from '../format'
 import { InvestigationPanel } from '../investigation/InvestigationPanel'
 
@@ -45,7 +44,7 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
   const [note, setNote] = React.useState('')
   const [noteError, setNoteError] = React.useState('')
 
-  const loadIncident = React.useCallback((signal?: AbortSignal) => fetch(`${env.apiBaseUrl}/api/incidents/${encodeURIComponent(id)}`, { credentials: 'include', signal })
+  const loadIncident = React.useCallback((signal?: AbortSignal) => apiFetch(`/api/incidents/${encodeURIComponent(id)}`, { signal })
     .then(async response => {
       if (!response.ok) throw new Error(response.status === 404 ? 'Incident not found.' : 'Unable to load this incident.')
       const value = await response.json() as Incident
@@ -87,7 +86,7 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
     setUpdating(label)
     setNotice('')
     try {
-      const response = await fetch(`${env.apiBaseUrl}/api/incidents/${encodeURIComponent(id)}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', 'If-Match': etag }, body: JSON.stringify(body) })
+      const response = await apiFetch(`/api/incidents/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': etag }, body: JSON.stringify(body) })
       if (response.status === 412) { setConflict(true); setMessage('Someone else changed this incident.') }
       else if (response.status === 428) setMessage('Reload this incident before editing.')
       else if (response.status === 409) setMessage('That status transition is not allowed.')

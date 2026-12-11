@@ -128,3 +128,11 @@ current local-first implementation into sequenced deployment work. It makes
 the SQL Server-versus-D1 choice an explicit gate: retaining SQL Server
 semantics is the recommended first-release path, while a D1 target is a
 separate data-platform reimplementation rather than a configuration change.
+
+## Architecture remediation
+
+The [architecture remediation plan](./architecture-remediation.md) fixes the
+defects and design gaps found in the 2026-12-11 architecture review: CI and
+antiforgery bugs first, then use-case and aggregate boundaries in .NET, a
+shared Python package, provider strategies, and a single frontend HTTP
+client. It changes structure, not features.

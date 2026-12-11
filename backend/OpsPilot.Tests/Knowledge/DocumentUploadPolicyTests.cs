@@ -119,3 +119,74 @@ public sealed class LocalDiskDocumentStoreTests
             store.SaveAsync(Guid.NewGuid(), Guid.NewGuid(), 1, ".exe", [1], CancellationToken.None));
     }
 }
+
+public sealed class R2DocumentStoreTests
+{
+    [Fact]
+    public async Task Saves_reads_and_deletes_under_the_configured_prefix()
+    {
+        var client = new FakeR2ObjectClient();
+        using var store = new R2DocumentStore(client, "opspilot-documents");
+        var tenant = Guid.NewGuid();
+        var document = Guid.NewGuid();
+
+        var key = await store.SaveAsync(tenant, document, 1, ".md", "body"u8.ToArray(), CancellationToken.None);
+
+        Assert.Equal($"{tenant:D}/{document:D}/v1.md", key);
+        Assert.True(client.Objects.ContainsKey($"opspilot-documents/{key}"));
+        Assert.Equal("body", Encoding.UTF8.GetString(await store.ReadAsync(key, CancellationToken.None)));
+        await store.DeleteAsync(key, CancellationToken.None);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => store.ReadAsync(key, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("../outside.md")]
+    [InlineData("a/../../outside.md")]
+    [InlineData("C:\\Windows\\win.ini")]
+    [InlineData("")]
+    public async Task Keys_cannot_escape_the_bucket_prefix(string key)
+    {
+        using var store = new R2DocumentStore(new FakeR2ObjectClient());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ReadAsync(key, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.DeleteAsync(key, CancellationToken.None));
+    }
+
+    [Fact]
+    public void R2_configuration_requires_an_https_endpoint_and_credentials()
+    {
+        var options = new R2DocumentStoreOptions
+        {
+            Endpoint = "http://example.test",
+            Bucket = "opspilot-documents",
+            AccessKeyId = "key",
+            SecretAccessKey = "secret",
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(options.Validate);
+
+        Assert.Contains("HTTPS", exception.Message);
+    }
+
+    private sealed class FakeR2ObjectClient : IR2ObjectClient
+    {
+        public Dictionary<string, byte[]> Objects { get; } = new(StringComparer.Ordinal);
+
+        public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken)
+        {
+            Objects[key] = content;
+            return Task.CompletedTask;
+        }
+
+        public Task<byte[]> GetAsync(string key, CancellationToken cancellationToken) =>
+            Objects.TryGetValue(key, out var content)
+                ? Task.FromResult(content)
+                : Task.FromException<byte[]>(new FileNotFoundException());
+
+        public Task DeleteAsync(string key, CancellationToken cancellationToken)
+        {
+            Objects.Remove(key);
+            return Task.CompletedTask;
+        }
+    }
+}

@@ -53,9 +53,44 @@ public class Worker(
             leaseDuration: TimeSpan.FromMinutes(5),
             cancellationToken);
 
-        foreach (var message in messages)
+        for (var i = 0; i < messages.Count; i++)
         {
-            await DeliverAsync(store, owner, message, cancellationToken);
+            var message = messages[i];
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await ReleaseRemainingLeasesAsync(store, owner, messages, i);
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            try
+            {
+                await DeliverAsync(store, owner, message, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await ReleaseRemainingLeasesAsync(store, owner, messages, i);
+                throw;
+            }
+        }
+    }
+
+    private async Task ReleaseRemainingLeasesAsync(
+        SqlOutboxStore store,
+        string owner,
+        IReadOnlyList<OutboxDispatchMessage> messages,
+        int startIndex)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        for (var i = startIndex; i < messages.Count; i++)
+        {
+            try
+            {
+                await store.ReleaseLeaseAsync(messages[i], owner, timeout.Token);
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Could not release outbox lease for message {MessageId} during shutdown.", messages[i].Id);
+            }
         }
     }
 
