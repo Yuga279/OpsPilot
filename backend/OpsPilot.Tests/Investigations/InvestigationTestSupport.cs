@@ -88,11 +88,15 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
     public static readonly Guid ViewerA = Guid.Parse("10000000-0000-0000-0000-000000000001");
     public static readonly Guid EngineerA = Guid.Parse("10000000-0000-0000-0000-000000000002");
     public static readonly Guid AdminA = Guid.Parse("10000000-0000-0000-0000-000000000004");
+    public static readonly Guid ApproverA = Guid.Parse("10000000-0000-0000-0000-000000000003");
+    public static readonly Guid ApproverA2 = Guid.Parse("10000000-0000-0000-0000-000000000006");
     public static readonly Guid EngineerB = Guid.Parse("20000000-0000-0000-0000-000000000001");
     public static readonly Guid AdminB = Guid.Parse("20000000-0000-0000-0000-000000000004");
     public static readonly string[] ServiceKeys = ["payment-api", "order-api", "inventory-api", "notification-api"];
 
     private readonly string _databaseName = Guid.NewGuid().ToString();
+
+    public string DatabaseName => _databaseName;
 
     public FakeClock Clock { get; } = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
     public string? InternalToken { get; init; } = AgentToken;
@@ -134,6 +138,8 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
             NewUser(ViewerA, TenantA, Role.Viewer),
             NewUser(EngineerA, TenantA, Role.Engineer),
             NewUser(AdminA, TenantA, Role.Admin),
+            NewUser(ApproverA, TenantA, Role.Approver),
+            NewUser(ApproverA2, TenantA, Role.Approver),
             NewUser(EngineerB, TenantB, Role.Engineer),
             NewUser(AdminB, TenantB, Role.Admin));
         foreach (var tenant in new[] { TenantA, TenantB })

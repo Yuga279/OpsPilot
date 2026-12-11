@@ -1,0 +1,187 @@
+.remediation-panel,
+.remediation-page {
+  --rem-ink: #17213b;
+  --rem-muted: #59637b;
+  --rem-line: #dfe4f0;
+  --rem-surface: #fff;
+  --rem-soft: #f5f7fb;
+  --rem-accent: #3949ab;
+  --rem-ok: #1b6e3c;
+  --rem-ok-bg: #e3f4ea;
+  --rem-bad: #b3261e;
+  --rem-bad-bg: #fde7e5;
+  --rem-warn: #94601a;
+  --rem-warn-bg: #fff0d9;
+  color: var(--rem-ink);
+  overflow-wrap: anywhere;
+}
+
+.remediation-panel {
+  margin-top: 24px;
+  padding: clamp(14px, 3vw, 28px);
+  min-width: 0;
+  max-width: 100%;
+  background: var(--rem-surface);
+  border: 1px solid var(--rem-line);
+  border-radius: 12px;
+}
+
+.remediation-panel h2,
+.remediation-panel h3,
+.remediation-panel h4,
+.remediation-card h2,
+.remediation-card h3 { margin: 0; line-height: 1.25; }
+.remediation-panel h2, .remediation-card h2 { font-size: 1.3rem; }
+.remediation-panel h3, .remediation-card h3 { font-size: 1.05rem; margin-top: 18px; }
+.remediation-panel h4 { font-size: 1rem; }
+.remediation-panel p, .remediation-card p { margin: 8px 0; line-height: 1.5; }
+.remediation-panel ol, .remediation-panel ul,
+.remediation-card ol, .remediation-card ul { margin: 0; padding: 0; list-style: none; }
+
+.remediation-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.remediation-header > div:first-child { flex: 1 1 260px; min-width: 0; }
+.remediation-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+.remediation-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rem-line); min-width: 0; }
+.remediation-card {
+  margin-top: 20px;
+  padding: clamp(14px, 3vw, 24px);
+  min-width: 0;
+  background: var(--rem-surface);
+  border: 1px solid var(--rem-line);
+  border-radius: 12px;
+}
+.remediation-narrative-section { border-left: 4px solid var(--rem-accent); background: var(--rem-soft); }
+.remediation-facts-section { border-left: 4px solid var(--rem-ok); }
+
+.remediation-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.remediation-muted { color: var(--rem-muted); font-size: .9rem; }
+.remediation-empty { padding: 16px; text-align: center; color: var(--rem-muted); background: var(--rem-soft); border-radius: 8px; }
+.remediation-list li { padding: 6px 0; }
+.remediation-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.remediation-panel a,
+.remediation-page a { color: var(--rem-accent); }
+.remediation-panel a { display: inline-block; padding: 8px 0; min-height: 40px; line-height: 1.5; }
+
+/* Buttons */
+.remediation-button,
+.remediation-link-button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--rem-accent);
+  border: 1px solid var(--rem-accent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.remediation-button-secondary { color: var(--rem-accent); background: #fff; }
+.remediation-link-button { padding: 0 8px; color: var(--rem-accent); background: transparent; border-color: transparent; text-decoration: underline; }
+.remediation-button:disabled { opacity: .55; cursor: not-allowed; }
+.remediation-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.remediation-panel button:focus-visible,
+.remediation-panel a:focus-visible,
+.remediation-panel input:focus-visible,
+.remediation-panel textarea:focus-visible,
+.remediation-panel summary:focus-visible,
+.remediation-page button:focus-visible,
+.remediation-page a:focus-visible,
+.remediation-page textarea:focus-visible,
+.remediation-page summary:focus-visible {
+  outline: 3px solid #1a73e8;
+  outline-offset: 2px;
+}
+
+/* Forms */
+.remediation-field { display: grid; gap: 6px; margin-top: 14px; max-width: 560px; }
+.remediation-field label { font-weight: 600; }
+.remediation-field input,
+.remediation-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--rem-ink);
+  background: #fff;
+  border: 1px solid #8a93ab;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.remediation-field input[aria-invalid="true"],
+.remediation-field textarea[aria-invalid="true"] { border-color: var(--rem-bad); }
+.remediation-field-error { color: var(--rem-bad); font-weight: 600; }
+.remediation-request .remediation-button { margin-top: 14px; }
+
+/* Badges and notices */
+.remediation-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--rem-muted);
+  background: #eef1f8;
+  border-radius: 999px;
+}
+.remediation-risk-r0, .remediation-risk-r1 { color: var(--rem-ok); background: var(--rem-ok-bg); }
+.remediation-risk-r2 { color: var(--rem-warn); background: var(--rem-warn-bg); }
+.remediation-risk-r3, .remediation-risk-r4 { color: var(--rem-bad); background: var(--rem-bad-bg); }
+.remediation-status-approved, .remediation-status-succeeded, .remediation-status-executed, .remediation-status-ready,
+.remediation-outcome-recovered { color: var(--rem-ok); background: var(--rem-ok-bg); }
+.remediation-status-rejected, .remediation-status-failed, .remediation-status-expired, .remediation-status-invalidated,
+.remediation-outcome-notrecovered { color: var(--rem-bad); background: var(--rem-bad-bg); }
+.remediation-status-pending, .remediation-status-requested, .remediation-status-unknown, .remediation-status-generating,
+.remediation-outcome-partiallyrecovered, .remediation-outcome-verificationunavailable { color: var(--rem-warn); background: var(--rem-warn-bg); }
+.remediation-status-executing { color: var(--rem-accent); background: #e8ecff; }
+
+.remediation-alert,
+.remediation-notice,
+.remediation-success {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--rem-line);
+  background: var(--rem-soft);
+}
+.remediation-alert { color: var(--rem-bad); background: var(--rem-bad-bg); border-color: #f1b8b3; }
+.remediation-success { color: var(--rem-ok); background: var(--rem-ok-bg); border-color: #a9d8b9; }
+.remediation-notice { color: var(--rem-warn); background: var(--rem-warn-bg); border-color: #e8c88f; }
+
+.remediation-countdown { font-variant-numeric: tabular-nums; font-weight: 700; }
+.remediation-countdown-expired { color: var(--rem-bad); }
+
+/* Tables and facts */
+.remediation-table-scroll { max-width: 100%; margin-top: 12px; overflow-x: auto; border: 1px solid var(--rem-line); border-radius: 8px; }
+.remediation-table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: .9rem; }
+.remediation-table caption { padding: 8px 10px; text-align: left; color: var(--rem-muted); }
+.remediation-table th,
+.remediation-table td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rem-line); }
+.remediation-table thead th { background: var(--rem-soft); white-space: nowrap; }
+.remediation-table tr:last-child th,
+.remediation-table tr:last-child td { border-bottom: 0; }
+.remediation-diff-changed { background: var(--rem-warn-bg); }
+.remediation-changed-tag { color: var(--rem-warn); font-weight: 700; }
+
+.remediation-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0 0; }
+.remediation-facts dt { color: var(--rem-muted); }
+.remediation-facts dd { margin: 0; min-width: 0; }
+.remediation-params li { padding: 2px 0; }
+.remediation-panel code, .remediation-card code { padding: 1px 5px; font-size: .85em; background: #eef1f8; border-radius: 4px; }
+.remediation-hash { display: block; margin-top: 4px; word-break: break-all; }
+.remediation-fingerprint summary { cursor: pointer; }
+.remediation-pre { margin: 6px 0 0; max-width: 420px; overflow-x: auto; font-size: .8rem; }
+
+.remediation-plans { display: grid; gap: 14px; margin-top: 12px !important; }
+.remediation-plan, .remediation-action { padding: 14px 16px; border: 1px solid var(--rem-line); border-radius: 10px; min-width: 0; }
+.remediation-action { margin-top: 24px; }
+.remediation-request { padding: 14px 16px; background: var(--rem-soft); border: 1px solid var(--rem-line); border-radius: 10px; }
+.remediation-timeline li { padding: 6px 0; border-bottom: 1px solid var(--rem-line); }
+.remediation-timeline li:last-child { border-bottom: 0; }
+
+@media (max-width: 600px) {
+  .remediation-facts { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remediation-panel *, .remediation-page * { animation: none !important; transition: none !important; }
+}

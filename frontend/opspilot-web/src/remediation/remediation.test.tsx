@@ -1,0 +1,245 @@
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Me } from '../api/types'
+import { parseRoute, sectionOf } from '../routing'
+import { ActionPanel } from './ActionPanel'
+import { ApprovalPage } from './ApprovalPage'
+import { ApprovalsInboxPage } from './ApprovalsInboxPage'
+import { RemediationPanel } from './RemediationPanel'
+import { ReportPage } from './ReportPage'
+import type {
+  ActionResponse, ApprovalDetailResponse, ApprovalResponse, PlanResponse, RemediationOverviewResponse, ReportResponse,
+} from './types'
+
+const engineer: Me = { userId: 'u2', tenantId: 't1', displayName: 'Eng', email: 'e@demo.local', role: 'Engineer' }
+const approver: Me = { ...engineer, userId: 'u3', displayName: 'App', role: 'Approver' }
+const viewer: Me = { ...engineer, userId: 'u1', role: 'Viewer' }
+const hash = 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789'
+
+type Handler = (init: RequestInit | undefined) => Response | unknown
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+function mockApi(routes: Record<string, Handler>) {
+  const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input.toString())
+    const key = `${init?.method ?? 'GET'} ${url.pathname}`
+    const handler = routes[key]
+    if (!handler) return new Response(null, { status: 404 })
+    const result = handler(init)
+    return result instanceof Response ? result : json(result)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function plan(overrides: Partial<PlanResponse> = {}): PlanResponse {
+  return {
+    id: 'plan-1', incidentId: 'inc-1', sourceTaskId: 'task-1', version: 1, actionType: 'ScaleDeployment',
+    targetService: 'payment-api', environment: 'Production', parameters: { replicas: 3 }, proposedParameters: { replicas: 3 },
+    riskLevel: 'R3', requiresApproval: true, actionHash: hash, rationale: 'Add capacity.', hypothesisRank: 1,
+    justification: null, status: 'Requested', requestedByUserId: 'u2', requestedByName: 'Eng',
+    createdAtUtc: '2026-12-10T10:00:00Z', updatedAtUtc: '2026-12-10T10:00:00Z', ...overrides,
+  }
+}
+
+function approval(overrides: Partial<ApprovalResponse> = {}): ApprovalResponse {
+  return {
+    id: 'appr-1', planId: 'plan-1', incidentId: 'inc-1', incidentNumber: 'INC-000001', incidentTitle: 'Pool exhausted',
+    planVersion: 1, actionHash: hash, actionType: 'RollbackDeployment', targetService: 'payment-api', environment: 'Production',
+    parameters: { to_version: '2.3.1' }, riskLevel: 'R4', justificationRequired: true, status: 'Pending',
+    requestedByUserId: 'u2', requestedByName: 'Eng', decidedByUserId: null, decidedByName: null, comment: null,
+    requestedAtUtc: '2026-12-10T10:00:00Z', expiresAtUtc: new Date(Date.now() + 5 * 60_000).toISOString(), decidedAtUtc: null,
+    canDecide: true, ...overrides,
+  }
+}
+
+function action(overrides: Partial<ActionResponse> = {}): ActionResponse {
+  return {
+    id: 'act-1', planId: 'plan-1', approvalId: 'appr-1', incidentId: 'inc-1', idempotencyKey: 'approval:appr-1',
+    actionType: 'RollbackDeployment', targetService: 'payment-api', parameters: { to_version: '2.3.1' }, status: 'Succeeded',
+    attempt: 1, createdAtUtc: '2026-12-10T10:00:00Z', startedAtUtc: null, completedAtUtc: null, result: null,
+    errorCode: null, errorMessage: null, verification: null, ...overrides,
+  }
+}
+
+function overview(overrides: Partial<RemediationOverviewResponse> = {}): RemediationOverviewResponse {
+  return {
+    incidentStatus: 'Triaging', attemptsUsed: 0, maxAttempts: 3, items: [],
+    proposal: {
+      taskId: 'task-1',
+      proposal: { actionType: 'ScaleDeployment', targetService: 'payment-api', environment: 'Production', parameters: { replicas: 3 }, rationale: 'Add capacity.', addressesHypothesisRank: 1 },
+      policy: { allowed: true, riskLevel: 'R3', requiresApproval: true, justificationRequired: false, violations: [] },
+    },
+    ...overrides,
+  }
+}
+
+function detail(a: ApprovalResponse): ApprovalDetailResponse {
+  return {
+    approval: a, plan: plan({ actionType: 'RollbackDeployment', riskLevel: 'R4' }),
+    incident: { id: 'inc-1', number: 'INC-000001', title: 'Pool exhausted', status: 'AwaitingApproval', environment: 'Production' },
+    hypothesis: null, evidence: [], action: null,
+  }
+}
+
+describe('request remediation', () => {
+  it('shows risk and the parameter diff, and posts with an Idempotency-Key', async () => {
+    const fetchMock = mockApi({
+      'GET /api/incidents/inc-1/remediation': () => overview(),
+      'POST /api/incidents/inc-1/remediation': () => json({ plan: plan(), approval: approval(), policy: overview().proposal!.policy }, 201),
+    })
+    render(<RemediationPanel incidentId="inc-1" incidentStatus="Triaging" me={engineer} />)
+    expect(await screen.findByText(/R3 · High risk/)).toBeInTheDocument()
+    expect(screen.getByText(/Needs approval/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Replicas/), { target: { value: '5' } })
+    expect(screen.getByText(/\(changed\)/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Request remediation' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true))
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1]!
+    expect((post.headers as Record<string, string>)['Idempotency-Key']).toBeTruthy()
+    expect(JSON.parse(post.body as string)).toEqual({ taskId: 'task-1', parameters: { replicas: 5 } })
+    expect(await screen.findByText(/waits for an approver/)).toBeInTheDocument()
+  })
+
+  it('shows policy violations from a 422 problem', async () => {
+    mockApi({
+      'GET /api/incidents/inc-1/remediation': () => overview(),
+      'POST /api/incidents/inc-1/remediation': () => json({ type: 'https://opspilot.local/problems/policy-violation', violations: ['Replicas out of range'] }, 422),
+    })
+    render(<RemediationPanel incidentId="inc-1" incidentStatus="Triaging" me={engineer} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Request remediation' }))
+    expect(await screen.findByText('Replicas out of range')).toBeInTheDocument()
+    expect(screen.getByText('Policy refused this action.')).toBeInTheDocument()
+  })
+
+  it('is read-only for Viewers', async () => {
+    mockApi({ 'GET /api/incidents/inc-1/remediation': () => overview() })
+    render(<RemediationPanel incidentId="inc-1" incidentStatus="Triaging" me={viewer} />)
+    expect(await screen.findByText(/cannot request remediation/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Request remediation' })).not.toBeInTheDocument()
+  })
+})
+
+describe('approval page', () => {
+  it('disables the decision for the requester', async () => {
+    mockApi({ 'GET /api/approvals/appr-1': () => detail(approval({ canDecide: false, requestedByUserId: 'u3' })) })
+    render(<ApprovalPage me={approver} id="appr-1" />)
+    expect(await screen.findByText(/You requested this action; another approver must decide/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+    expect(screen.getByText(hash.slice(0, 12))).toBeInTheDocument()
+  })
+
+  it('needs a comment to approve R4 and posts the reviewed hash', async () => {
+    const decided = approval({ status: 'Approved' })
+    const fetchMock = mockApi({
+      'GET /api/approvals/appr-1': () => detail(approval()),
+      'POST /api/approvals/appr-1/decision': () => ({ approval: decided, action: action({ status: 'Pending' }) }),
+    })
+    render(<ApprovalPage me={approver} id="appr-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    expect(await screen.findByText('A comment is required to approve this action.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    fireEvent.change(screen.getByLabelText(/Comment/), { target: { value: 'Checked the release notes' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(await screen.findByText(/Decision recorded/)).toBeInTheDocument()
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1]!
+    expect((post.headers as Record<string, string>)['Idempotency-Key']).toBeTruthy()
+    expect(JSON.parse(post.body as string)).toEqual({ decision: 'Approve', comment: 'Checked the release notes', actionHash: hash })
+  })
+})
+
+describe('approvals inbox', () => {
+  it('renders a live countdown and Expired at zero', async () => {
+    mockApi({
+      'GET /api/approvals': () => ({ items: [approval(), approval({ id: 'appr-2', incidentNumber: 'INC-000002', expiresAtUtc: new Date(Date.now() - 1000).toISOString() })] }),
+    })
+    render(<ApprovalsInboxPage me={approver} />)
+    expect(await screen.findByText('INC-000001')).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent(/0[45]:\d\d/)
+    expect(screen.getByText('Expired')).toBeInTheDocument()
+  })
+
+  it('tells other roles it requires the Approver role', () => {
+    const fetchMock = mockApi({})
+    render(<ApprovalsInboxPage me={engineer} />)
+    expect(screen.getByText(/requires the Approver role/)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('report page', () => {
+  const report: ReportResponse = {
+    id: 'rep-1', incidentId: 'inc-1', version: 1, status: 'Ready', trigger: 'Verification', markdown: '# r',
+    provider: 'openrouter', model: 'test-model', errorMessage: null, createdAtUtc: '2026-12-10T10:00:00Z', generatedAtUtc: null,
+    narrative: { summary: 'The leak was fixed.', outstandingRisks: ['Leak may return'], followUps: [] },
+    facts: {
+      incident: { id: 'inc-1', number: 'INC-000001', title: 'Pool exhausted', severity: 'High', environment: 'Production', status: 'Resolved', service: 'payment-api', createdAtUtc: '2026-12-10T09:00:00Z', resolvedAtUtc: null, resolutionNote: null, manualResolution: false },
+      timeline: [], hypotheses: [], runbookReferences: [], remediation: [], approvals: [], verification: null,
+    },
+  }
+
+  it('separates facts from the model-written narrative', async () => {
+    mockApi({ 'GET /api/incidents/inc-1/report': () => report })
+    render(<ReportPage id="inc-1" />)
+    const facts = await screen.findByRole('region', { name: 'Facts' })
+    const narrative = screen.getByRole('region', { name: 'Narrative (model-written)' })
+    expect(within(facts).getByText(/INC-000001 · Pool exhausted/)).toBeInTheDocument()
+    expect(within(narrative).getByText('The leak was fixed.')).toBeInTheDocument()
+    expect(within(narrative).getByText(/openrouter \/ test-model/)).toBeInTheDocument()
+    expect(within(facts).queryByText('The leak was fixed.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download Markdown' })).toBeEnabled()
+  })
+
+  it('shows a generating state for a 202 and a message for 404', async () => {
+    mockApi({ 'GET /api/incidents/inc-1/report': () => json({ ...report, status: 'Generating', facts: null, narrative: null, markdown: null }, 202) })
+    render(<ReportPage id="inc-1" />)
+    expect(await screen.findByText(/being generated/)).toBeInTheDocument()
+    cleanup()
+    mockApi({})
+    render(<ReportPage id="inc-1" />)
+    expect(await screen.findByText(/No report yet/)).toBeInTheDocument()
+  })
+})
+
+describe('action panel', () => {
+  it('shows before/after metrics and the outcome', () => {
+    const healthy = { errorRatePercent: 0.5, p95Ms: 200, poolUtilizationPercent: 30, health: 'Healthy' }
+    render(<ActionPanel action={action({
+      verification: {
+        id: 'v1', actionId: 'act-1', outcome: 'PartiallyRecovered', reason: 'Pool moved halfway.', baseline: null, post: null, healthy,
+        evidenceIds: [], verifiedAtUtc: '2026-12-10T10:05:00Z',
+        criteria: [{ metric: 'poolUtilizationPercent', before: 98, after: 60, healthy: 30, threshold: 80, met: true, movedHalfway: true },
+          { metric: 'errorRatePercent', before: 12, after: 6, healthy: 0.5, threshold: 1, met: false, movedHalfway: true }],
+      },
+    })} />)
+    expect(screen.getByText('Partially recovered')).toBeInTheDocument()
+    const row = screen.getByRole('row', { name: /DB pool utilization/ })
+    expect(within(row).getByText('98')).toBeInTheDocument()
+    expect(within(row).getByText('60')).toBeInTheDocument()
+    expect(within(row).getByText('Met')).toBeInTheDocument()
+    expect(screen.getByText('Moved halfway')).toBeInTheDocument()
+  })
+})
+
+describe('routing', () => {
+  it('parses the Phase 5 routes', () => {
+    expect(parseRoute('#approvals')).toEqual({ name: 'approvals' })
+    expect(parseRoute('#approvals/a1')).toEqual({ name: 'approval', id: 'a1' })
+    expect(parseRoute('#incidents/i1/report')).toEqual({ name: 'incident-report', id: 'i1' })
+    expect(parseRoute('#incidents/i1/audit')).toEqual({ name: 'incident-audit', id: 'i1' })
+    expect(parseRoute('#incidents/i1/other')).toEqual({ name: 'not-found' })
+    expect(parseRoute('#incidents/i1/report/x')).toEqual({ name: 'not-found' })
+    expect(sectionOf(parseRoute('#approvals/a1'))).toBe('approvals')
+    expect(sectionOf(parseRoute('#incidents/i1/audit'))).toBe('incidents')
+  })
+})

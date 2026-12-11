@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using OpsPilot.Api.Authorization;
 using OpsPilot.Domain.Audit;
 using OpsPilot.Domain.Incidents;
+using OpsPilot.Domain.Remediation;
+using OpsPilot.Application.Remediation;
 using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Infrastructure.Persistence;
@@ -189,6 +191,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         var tenantId = TenantId();
         if (!tenantId.HasValue) return NotFound();
         var changed = false;
+        var manualResolution = false;
 
         foreach (var property in patch.EnumerateObject())
         {
@@ -259,6 +262,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
                         incident.ResolutionNote = note;
                         incident.ManualResolution = true;
                         incident.ResolvedAtUtc = DateTimeOffset.UtcNow;
+                        manualResolution = true;
                     }
                     if (incident.Status == IncidentStatus.Triaging && oldStatus == IncidentStatus.Resolved)
                     {
@@ -319,6 +323,16 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         {
             audit.Write(tenantId.Value, AuditActorType.User, ActorId(), "incident.update",
                 "Incident", incident.Id.ToString(), CorrelationId(), new { incident.Status });
+            if (manualResolution)
+            {
+                // ADR 0028: a manual resolution also produces a report.
+                var version = (await db.IncidentReports.Where(x => x.IncidentId == incident.Id).MaxAsync(x => (int?)x.Version, cancellationToken) ?? 0) + 1;
+                var (report, reportMessage) = RemediationLifecycle.QueueReport(tenantId.Value, incident.Id, version, ReportTrigger.ManualResolution, CorrelationId());
+                db.IncidentReports.Add(report);
+                db.OutboxMessages.Add(reportMessage);
+                audit.Write(tenantId.Value, AuditActorType.User, ActorId(), "report.requested", "IncidentReport", report.Id.ToString(), CorrelationId(),
+                    new { incidentId = incident.Id, report.Version, trigger = report.Trigger.ToString() });
+            }
             await db.SaveChangesAsync(cancellationToken);
         }
 

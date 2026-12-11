@@ -107,7 +107,11 @@ public enum EvidenceKind
     DbPool,
     Deployments,
     Logs,
-    KnowledgeReference
+    KnowledgeReference,
+    /// <summary>Phase 5: target metrics captured immediately before an action runs (ADR 0027).</summary>
+    PreActionBaseline,
+    /// <summary>Phase 5: the same metrics captured after the settle period.</summary>
+    PostActionCheck
 }
 
 public sealed class IncidentEvidence

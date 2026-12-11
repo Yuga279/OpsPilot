@@ -14,9 +14,9 @@ on:
           - staging
           - production
       required_schema_version:
-        description: Expected schema migration filename (e.g. 003-investigations.sql)
+        description: Expected schema migration filename (e.g. 004-remediation.sql)
         required: true
-        default: 003-investigations.sql
+        default: 004-remediation.sql
         type: string
 
 permissions:

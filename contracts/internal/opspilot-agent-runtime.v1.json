@@ -35,6 +35,28 @@
           "503": { "description": "Runtime or model provider not configured (missing_configuration lists setting names only)" }
         }
       }
+    },
+    "/v1/reports": {
+      "post": {
+        "summary": "Write the narrative of an incident report (caller dotnet-worker only). Synchronous: one structured model call with one retry on invalid output, bounded by limits.llm_timeout_seconds. The facts come from the .NET API; the model writes only the summary, outstanding risks and follow-up recommendations. Every referenced_ids entry is an ID from the request, and no GUID in the text is outside the request's IDs.",
+        "parameters": [
+          { "name": "X-Service-Name", "in": "header", "required": true, "description": "Caller: dotnet-worker", "schema": { "type": "string", "enum": ["dotnet-worker"] } },
+          { "name": "X-Correlation-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Request-Id", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Tenant-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "traceparent", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReportRequest" } } } },
+        "responses": {
+          "200": { "description": "Validated narrative and the provider and model that answered", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReportResponse" } } } },
+          "400": { "description": "Missing context headers (missing_headers) or invalid body (invalid_fields)" },
+          "401": { "description": "Missing or invalid service token" },
+          "403": { "description": "Caller may not use this route" },
+          "502": { "description": "detail.code is invalid_model_output (still invalid after one retry) or model_unavailable (provider failure or timeout); detail.message never contains model output" },
+          "503": { "description": "Runtime or model provider not configured (detail.status not_ready, missing_configuration lists setting names only)" }
+        }
+      }
     }
   },
   "components": {
@@ -79,6 +101,64 @@
           "llm_node_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 600, "default": 60 },
           "evidence_call_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 120, "default": 10 },
           "max_llm_calls": { "type": "integer", "minimum": 1, "maximum": 100, "default": 8 }
+        }
+      },
+      "ReportRequest": {
+        "type": "object",
+        "required": ["report_id", "incident"],
+        "properties": {
+          "report_id": { "type": "string", "format": "uuid" },
+          "incident": { "$ref": "#/components/schemas/ReportIncident" },
+          "facts": { "$ref": "#/components/schemas/ReportFacts" },
+          "limits": { "type": "object", "properties": { "llm_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 600, "default": 60 } } }
+        }
+      },
+      "ReportIncident": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "number": { "type": ["string", "null"] },
+          "title": { "type": "string", "maxLength": 500 },
+          "severity": { "type": ["string", "null"] },
+          "environment": { "type": ["string", "null"] },
+          "status": { "type": ["string", "null"] },
+          "service_key": { "type": ["string", "null"] }
+        }
+      },
+      "ReportFacts": {
+        "type": "object",
+        "description": "Every list may be empty and verification may be null. Item fields: hypotheses {id, rank, title, statement, confidence}; evidence {id, kind, summary}; actions {id, action_type, target_service, status, parameters}; approvals {id, status, comment}; verification {action_id, outcome, reason}; timeline {at_utc, summary}; runbook_references {chunk_id, document_title, heading_path}. Unknown fields are ignored.",
+        "properties": {
+          "hypotheses": { "type": "array", "maxItems": 50, "items": { "type": "object" } },
+          "evidence": { "type": "array", "maxItems": 200, "items": { "type": "object" } },
+          "actions": { "type": "array", "maxItems": 20, "items": { "type": "object" } },
+          "approvals": { "type": "array", "maxItems": 20, "items": { "type": "object" } },
+          "verification": { "type": ["object", "null"] },
+          "timeline": { "type": "array", "maxItems": 200, "items": { "type": "object" } },
+          "runbook_references": { "type": "array", "maxItems": 50, "items": { "type": "object" } }
+        }
+      },
+      "ReportResponse": {
+        "type": "object",
+        "required": ["report_id", "narrative", "model_usage"],
+        "properties": {
+          "report_id": { "type": "string" },
+          "narrative": {
+            "type": "object",
+            "required": ["summary", "outstanding_risks", "follow_up_recommendations", "referenced_ids"],
+            "properties": {
+              "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "outstanding_risks": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+              "follow_up_recommendations": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+              "referenced_ids": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "model_usage": {
+            "type": "object",
+            "required": ["provider", "model", "fallback"],
+            "properties": { "provider": { "type": "string" }, "model": { "type": "string" }, "fallback": { "type": "boolean" } }
+          }
         }
       },
       "InvestigationAccepted": {

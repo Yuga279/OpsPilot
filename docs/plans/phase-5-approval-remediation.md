@@ -168,14 +168,44 @@ execution, an action changed after approval is refused, and a restart gives
 `PartiallyRecovered` and sets the incident to Failed.
 
 - [x] Decisions accepted and recorded as ADRs 0025–0028.
-- [ ] Policy engine and risk matrix tests pass.
-- [ ] Approval binding, expiry, and separation of duties enforced.
-- [ ] Idempotent execution with timeout reconciliation.
-- [ ] Deterministic verification for all four outcomes.
-- [ ] Report run with facts from SQL and labelled narrative.
-- [ ] Audit trail complete for the whole flow.
-- [ ] Remediation, approval, verification, report, and audit screens
+- [x] Policy engine and risk matrix tests pass.
+- [x] Approval binding, expiry, and separation of duties enforced.
+- [x] Idempotent execution with timeout reconciliation.
+- [x] Deterministic verification for all four outcomes.
+- [x] Report run with facts from SQL and labelled narrative.
+- [x] Audit trail complete for the whole flow.
+- [x] Remediation, approval, verification, report, and audit screens
   complete.
+
+### Evidence (2026-12-11)
+
+- The build contract is
+  [`remediation-v1.md`](../api-contracts/remediation-v1.md), and the schema
+  is `infrastructure/sql/004-remediation.sql`.
+- The acceptance gate is
+  `Acceptance_a_rollback_executes_once_recovers_resolves_and_reports_facts_from_sql`
+  in `backend/OpsPilot.Tests/Remediation/RemediationWorkerTests.cs`. In it an
+  Engineer requests the rollback and a different Approver approves it.
+  Duplicate execute and verify messages give one execution and one
+  verification. The test checks that recovery is `Recovered` from measured
+  evidence, the incident is Resolved, and the report facts match the stored
+  records.
+- `Request_validation_roles_isolation_and_idempotency` and
+  `Separation_of_duties_roles_justification_and_one_execution_per_approval`
+  in `RemediationApiTests.cs` show that duplicate requests and duplicate
+  decisions do not create a second plan, approval or action.
+- The rest of the gate is covered by these tests:
+  - `A_rejection_returns_the_incident_to_triaging_and_nothing_executes`
+  - `An_action_that_is_no_longer_authorized_is_refused_before_applying`
+    (a theory over every refusal)
+  - `A_restart_gives_partial_recovery_and_fails_the_incident`
+- Test runs:
+  - .NET: `dotnet test OpsPilot.sln` gives 358 passed, 0 failed, run
+    against SQL Server with `OPSPILOT_TEST_SQL_CONNECTION` set, including
+    `RemediationSqlSchemaTests`.
+  - Agent Runtime: pytest gives 78 passed and 2 skipped.
+  - Frontend: vitest gives 69 passed; lint and build pass.
+- Validation evidence is recorded in ADRs 0025–0028.
 
 ## Exit artifacts
 

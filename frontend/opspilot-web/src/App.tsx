@@ -10,6 +10,10 @@ import { IncidentDetailPage } from './incidents/IncidentDetailPage'
 import { KnowledgePage } from './knowledge/KnowledgePage'
 import { DocumentDetailPage } from './knowledge/DocumentDetailPage'
 import { SearchPage } from './knowledge/SearchPage'
+import { ApprovalPage } from './remediation/ApprovalPage'
+import { ApprovalsInboxPage } from './remediation/ApprovalsInboxPage'
+import { AuditPage } from './remediation/AuditPage'
+import { ReportPage } from './remediation/ReportPage'
 import { defaultHash, parseRoute, sectionOf, titleOf, useHash } from './routing'
 import type { Route, Section } from './routing'
 
@@ -25,7 +29,7 @@ const navigation: { section: Section; href: string; label: string; soon?: boolea
   { section: 'incidents', href: '#incidents', label: 'Incidents' },
   { section: 'knowledge', href: '#knowledge', label: 'Knowledge' },
   { section: 'search', href: '#search', label: 'Search' },
-  { section: 'approvals', href: '#approvals', label: 'Approvals', soon: true },
+  { section: 'approvals', href: '#approvals', label: 'Approvals' },
   { section: 'audit', href: '#audit', label: 'Audit', soon: true },
 ]
 
@@ -196,7 +200,10 @@ function RouteView({ route, me }: { route: Route; me: Me }) {
     case 'knowledge': return <KnowledgePage role={me.role} />
     case 'document': return <DocumentDetailPage id={route.id} role={me.role} />
     case 'search': return <SearchPage />
-    case 'approvals': return <ComingSoon title="Approvals" description="Review and approve proposed remediations before they run. This area is planned for a later release." />
+    case 'approvals': return <ApprovalsInboxPage me={me} />
+    case 'approval': return <ApprovalPage me={me} id={route.id} />
+    case 'incident-report': return <ReportPage id={route.id} />
+    case 'incident-audit': return <AuditPage me={me} id={route.id} />
     case 'audit': return <ComingSoon title="Audit" description="Trace every action taken in your workspace. This area is planned for a later release." />
     case 'not-found': return <NotFound />
   }

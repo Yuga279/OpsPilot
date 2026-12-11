@@ -3,6 +3,7 @@ import { api, apiFetch } from '../api/client'
 import type { Incident, IncidentEvent, Me } from '../api/types'
 import { formatDateTime, formatRelative, humanize } from '../format'
 import { InvestigationPanel } from '../investigation/InvestigationPanel'
+import { RemediationPanel } from '../remediation/RemediationPanel'
 
 type NoteAction = { status: string; kind: 'resolve' | 'reopen' }
 
@@ -252,6 +253,7 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
         </section>
       </div>
       <InvestigationPanel incidentId={active.id} incidentStatus={active.status} me={me} onTaskFinished={() => void loadIncident()} />
+      <RemediationPanel incidentId={active.id} incidentStatus={active.status} me={me} onIncidentChanged={() => void loadIncident()} />
     </section>
   )
 }

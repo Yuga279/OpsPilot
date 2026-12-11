@@ -54,3 +54,22 @@ and evidence in one .NET simulator.
 
 Not yet implemented. Verified by the Phase 5 idempotency and
 timeout-reconciliation tests and the Phase 6 failure-injection suite.
+
+Phase 5 (2026-12-11): implemented as the `Remediation.ExecuteAction` outbox
+message, `ExecuteActionHandler` and `SimulatedActionExecutor`. The
+idempotency key is `approval:{approvalId}`. It is unique for each tenant in
+`remediation.AgentActions` and in `simulation.AppliedActions`. The tests
+show:
+
+- Duplicate requests, duplicate decisions and duplicate execute messages
+  give one action and one applied effect.
+- A timeout before the effect is applied gives `Unknown`. The retry then
+  applies the effect once.
+- A timeout after the effect is applied is reconciled from the applied
+  record, and the effect is not applied again.
+- A timeout on the final attempt with nothing applied fails the action with
+  `executor_timeout`.
+- An executor failure fails the action and the incident.
+- A handler never reads or writes outside the tenant of its message.
+
+The fault switches (`Remediation:Faults:*`) are bound only in Development.

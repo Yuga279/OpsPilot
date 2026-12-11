@@ -60,3 +60,25 @@ Risk levels:
 
 Not yet implemented. Verified by the Phase 5 policy-matrix and
 approval-binding tests and the Phase 6 approval suite.
+
+Phase 5 (2026-12-11): implemented in `RemediationPolicy`, `ActionHash` and
+`ApprovalsController`, and covered by these tests:
+
+- The matrix test checks every action and environment pair. Other tests
+  check the replica bounds (1 to 10, whole numbers only), that rollbacks are
+  limited to the deployment history, and that actions not on the allowlist,
+  unknown targets, unknown parameters and unknown environments are refused.
+- The action hash is the SHA-256 of RFC 8785 canonical JSON. A test shows
+  the hash changes when any bound field changes. If the parameters change
+  after a request, the plan gets a new version and the open approval is
+  invalidated. If the reviewed hash does not match, the API returns 409
+  `hash-mismatch`. If the stored plan no longer matches its hash, the API
+  returns 409 `approval-invalidated`.
+- The requester cannot decide their own request (403). Viewers and
+  Engineers cannot decide (403). Approving R4 without a comment returns 422.
+  Pending approvals expire after 30 minutes, through the decision call or
+  the expiry scan.
+- The worker checks every condition again before it executes, so rejected,
+  expired, invalidated, consumed or changed approvals never run.
+- SQL Server enforces `CK_Approvals_DeciderIsNotRequester` and one approval
+  per plan. `RemediationSqlSchemaTests` runs on a real SQL Server.

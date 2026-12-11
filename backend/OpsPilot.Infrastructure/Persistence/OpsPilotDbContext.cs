@@ -5,6 +5,7 @@ using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Knowledge;
 using OpsPilot.Domain.Simulation;
 using OpsPilot.Domain.Messaging;
+using OpsPilot.Domain.Remediation;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Domain.Incidents;
 
@@ -36,6 +37,12 @@ public sealed class OpsPilotDbContext : DbContext
     public DbSet<IncidentEvidence> IncidentEvidenceItems => Set<IncidentEvidence>();
     public DbSet<RootCauseHypothesis> RootCauseHypotheses => Set<RootCauseHypothesis>();
     public DbSet<ServiceState> ServiceStates => Set<ServiceState>();
+    public DbSet<AppliedSimulatedAction> AppliedSimulatedActions => Set<AppliedSimulatedAction>();
+    public DbSet<RemediationPlan> RemediationPlans => Set<RemediationPlan>();
+    public DbSet<Approval> Approvals => Set<Approval>();
+    public DbSet<AgentAction> AgentActions => Set<AgentAction>();
+    public DbSet<RecoveryVerification> RecoveryVerifications => Set<RecoveryVerification>();
+    public DbSet<IncidentReport> IncidentReports => Set<IncidentReport>();
 
     /// <summary>The tenant this context is scoped to, or null when it fails closed.</summary>
     public Guid? TenantId => _tenantId;
@@ -268,6 +275,112 @@ public sealed class OpsPilotDbContext : DbContext
             entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
         });
 
+        modelBuilder.Entity<AppliedSimulatedAction>(entity =>
+        {
+            entity.ToTable("AppliedActions", "simulation");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ActionType).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.ServiceKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.OutcomeJson).HasColumnType("nvarchar(max)").IsRequired();
+            entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey })
+                .IsUnique()
+                .HasDatabaseName("UX_AppliedActions_Tenant_Key");
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<RemediationPlan>(entity =>
+        {
+            entity.ToTable("RemediationPlans", "remediation");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ActionType).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.TargetService).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ParametersJson).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.ProposedParametersJson).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.ActionHash).HasMaxLength(64).IsFixedLength().IsUnicode(false).IsRequired();
+            entity.Property(x => x.Rationale).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.Justification).HasMaxLength(2000);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId, x.Version })
+                .IsUnique()
+                .HasDatabaseName("UX_RemediationPlans_Incident_Version");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId, x.IdempotencyKey })
+                .IsUnique()
+                .HasDatabaseName("UX_RemediationPlans_Idempotency");
+            entity.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId);
+            entity.HasOne<InvestigationTask>().WithMany().HasForeignKey(x => x.SourceTaskId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<Approval>(entity =>
+        {
+            entity.ToTable("Approvals", "remediation");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ActionHash).HasMaxLength(64).IsFixedLength().IsUnicode(false).IsRequired();
+            entity.Property(x => x.Comment).HasMaxLength(2000);
+            entity.Property(x => x.DecisionIdempotencyKey).HasMaxLength(100);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.Ignore(x => x.JustificationRequired);
+            entity.HasIndex(x => x.PlanId).IsUnique().HasDatabaseName("UX_Approvals_Plan");
+            entity.HasIndex(x => new { x.Status, x.ExpiresAtUtc }).HasDatabaseName("IX_Approvals_Status_Expires");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId }).HasDatabaseName("IX_Approvals_Tenant_Incident");
+            entity.HasOne<RemediationPlan>().WithMany().HasForeignKey(x => x.PlanId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<AgentAction>(entity =>
+        {
+            entity.ToTable("AgentActions", "remediation");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ActionType).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.TargetService).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ParametersJson).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.ResultJson).HasColumnType("nvarchar(max)");
+            entity.Property(x => x.ErrorCode).HasMaxLength(100);
+            entity.Property(x => x.ErrorMessage).HasMaxLength(2000);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.Ignore(x => x.IsTerminal);
+            entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique().HasDatabaseName("UX_AgentActions_Tenant_Key");
+            entity.HasIndex(x => x.ApprovalId).IsUnique().HasDatabaseName("UX_AgentActions_Approval");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId }).HasDatabaseName("IX_AgentActions_Tenant_Incident");
+            entity.HasOne<RemediationPlan>().WithMany().HasForeignKey(x => x.PlanId);
+            entity.HasOne<Approval>().WithMany().HasForeignKey(x => x.ApprovalId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<RecoveryVerification>(entity =>
+        {
+            entity.ToTable("RecoveryVerifications", "remediation");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.CriteriaJson).HasColumnType("nvarchar(max)").IsRequired();
+            entity.Property(x => x.EvidenceIdsJson).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(x => x.ActionId).IsUnique().HasDatabaseName("UX_RecoveryVerifications_Action");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId }).HasDatabaseName("IX_RecoveryVerifications_Tenant_Incident");
+            entity.HasOne<AgentAction>().WithMany().HasForeignKey(x => x.ActionId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<IncidentReport>(entity =>
+        {
+            entity.ToTable("IncidentReports", "remediation");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.FactsJson).HasColumnType("nvarchar(max)");
+            entity.Property(x => x.NarrativeJson).HasColumnType("nvarchar(max)");
+            entity.Property(x => x.Markdown).HasColumnType("nvarchar(max)");
+            entity.Property(x => x.Provider).HasMaxLength(100);
+            entity.Property(x => x.Model).HasMaxLength(200);
+            entity.Property(x => x.ErrorMessage).HasMaxLength(2000);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId, x.Version })
+                .IsUnique()
+                .HasDatabaseName("UX_IncidentReports_Incident_Version");
+            entity.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
         base.OnModelCreating(modelBuilder);
     }
 
@@ -315,7 +428,9 @@ public sealed class OpsPilotDbContext : DbContext
                 if (entry.State == EntityState.Added)
                 {
                     outbox.CreatedAtUtc = utcNow;
-                    outbox.AvailableAtUtc = utcNow;
+                    // A message may be scheduled for later (the Phase 5 verification settle period).
+                    if (outbox.AvailableAtUtc == default)
+                        outbox.AvailableAtUtc = utcNow;
                 }
             }
             if (entry.Entity is Incident incident && entry.State == EntityState.Added)
@@ -333,6 +448,22 @@ public sealed class OpsPilotDbContext : DbContext
                 investigationTask.CreatedAtUtc = utcNow;
             if (entry.Entity is RootCauseHypothesis hypothesis && entry.State == EntityState.Added)
                 hypothesis.CreatedAtUtc = utcNow;
+            if (entry.Entity is RemediationPlan plan)
+            {
+                if (entry.State == EntityState.Added)
+                    plan.CreatedAtUtc = utcNow;
+                plan.UpdatedAtUtc = utcNow;
+            }
+            if (entry.Entity is Approval approval && entry.State == EntityState.Added && approval.RequestedAtUtc == default)
+                approval.RequestedAtUtc = utcNow;
+            if (entry.Entity is AgentAction agentAction && entry.State == EntityState.Added)
+                agentAction.CreatedAtUtc = utcNow;
+            if (entry.Entity is RecoveryVerification verification && entry.State == EntityState.Added)
+                verification.VerifiedAtUtc = utcNow;
+            if (entry.Entity is IncidentReport report && entry.State == EntityState.Added)
+                report.CreatedAtUtc = utcNow;
+            if (entry.Entity is AppliedSimulatedAction applied && entry.State == EntityState.Added)
+                applied.AppliedAtUtc = utcNow;
             if (entry.Entity is ServiceState serviceState)
             {
                 if (entry.State == EntityState.Added && serviceState.LastDeployedAtUtc == default)

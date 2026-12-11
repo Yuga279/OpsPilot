@@ -34,6 +34,7 @@ public sealed class SchemaVersionAndMigrationsTests : IAsyncLifetime
                 "002-incidents.sql",
                 "002-knowledge.sql",
                 "003-investigations.sql",
+                "004-remediation.sql",
             ],
             migrations.Select(x => x.Id).ToArray());
         Assert.All(migrations, migration => Assert.Equal(64, migration.Checksum.Length));

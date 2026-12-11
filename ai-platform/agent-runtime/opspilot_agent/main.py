@@ -15,6 +15,8 @@ from opspilot_agent.investigation.clients import RequestContext
 from opspilot_agent.investigation.models import InvestigationAccepted, InvestigationRequest
 from opspilot_agent.investigation.runner import InvestigationRunner, TenantMismatch
 from opspilot_agent.model_provider import create_chat_model
+from opspilot_agent.reports.models import ReportRequest, ReportResponse
+from opspilot_agent.reports.service import ReportError, ReportNarrator
 from opspilot_agent.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -132,6 +134,34 @@ def create_app(
             logger.error("Investigation could not start: %s", type(error).__name__)
             raise HTTPException(status_code=503, detail="The model provider is not configured.") from None
         return InvestigationAccepted(task_id=str(body.task_id), state=state)  # type: ignore[arg-type]
+
+    report_model: list[Any] = []  # the model is built on first use and then shared
+
+    @app.post(
+        "/v1/reports",
+        response_model=ReportResponse,
+        dependencies=[Depends(allowed(_ORCHESTRATOR))],
+    )
+    async def write_report(body: ReportRequest) -> ReportResponse:
+        configuration = settings_provider()
+        missing = _missing_run_configuration(configuration, custom_model=model_factory is not create_chat_model)
+        if missing:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "not_ready", "missing_configuration": missing},
+            )
+        if not report_model:
+            try:
+                report_model.append(model_factory(configuration))
+            except ValueError as error:  # model configuration problems
+                logger.error("Report model could not be created: %s", type(error).__name__)
+                raise HTTPException(status_code=503, detail="The model provider is not configured.") from None
+        try:
+            return await ReportNarrator(report_model[0]).narrate(body)
+        except ReportError as error:
+            raise HTTPException(
+                status_code=502, detail={"code": error.code, "message": error.message}
+            ) from None
 
     @app.post("/internal/v1/diagnostics/ping")
     def diagnostic_ping(request: Request) -> dict[str, str]:

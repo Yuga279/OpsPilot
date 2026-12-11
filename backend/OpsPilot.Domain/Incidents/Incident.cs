@@ -89,6 +89,8 @@ public sealed class Incident
             (IncidentStatus.Investigating, IncidentStatus.Triaging) => true,
             (IncidentStatus.Investigating, IncidentStatus.Failed) => true,
             (IncidentStatus.Investigating, IncidentStatus.AwaitingApproval) => true,
+            // A rejected or expired request returns the incident to Triaging; the Engineer may request again.
+            (IncidentStatus.Triaging, IncidentStatus.AwaitingApproval) => true,
             (IncidentStatus.AwaitingApproval, IncidentStatus.Triaging) => true,
             (IncidentStatus.AwaitingApproval, IncidentStatus.Remediating) => true,
             (IncidentStatus.Remediating, IncidentStatus.Verifying) => true,

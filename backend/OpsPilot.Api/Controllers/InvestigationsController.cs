@@ -125,7 +125,7 @@ public sealed class InvestigationsController(
         if (!await db.InvestigationTasks.AnyAsync(x => x.Id == resolved && x.IncidentId == id, cancellationToken))
             return NotFound();
         var items = await db.IncidentEvidenceItems.AsNoTracking()
-            .Where(x => x.IncidentId == id && x.TaskId == resolved)
+            .Where(x => x.IncidentId == id && x.TaskId == resolved && x.Kind <= EvidenceKind.KnowledgeReference)
             .OrderBy(x => x.CapturedAtUtc).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         return Ok(new EvidenceListResponse(items.Select(InvestigationMapper.ToResponse).ToList()));
     }

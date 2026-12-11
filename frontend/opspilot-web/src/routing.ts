@@ -9,6 +9,9 @@ export type Route =
   | { name: 'document'; id: string }
   | { name: 'search' }
   | { name: 'approvals' }
+  | { name: 'approval'; id: string }
+  | { name: 'incident-report'; id: string }
+  | { name: 'incident-audit'; id: string }
   | { name: 'audit' }
   | { name: 'not-found' }
 
@@ -18,8 +21,13 @@ export const defaultHash = '#dashboard'
 
 export function parseRoute(hash: string): Route {
   const path = (hash || defaultHash).replace(/^#\/?/, '')
-  const [head, id, ...rest] = path.split('/')
+  const [head, id, sub, ...rest] = path.split('/')
   if (rest.length) return { name: 'not-found' }
+  if (head === 'incidents' && id && id !== 'new' && sub) {
+    if (sub === 'report') return { name: 'incident-report', id: decodeURIComponent(id) }
+    if (sub === 'audit') return { name: 'incident-audit', id: decodeURIComponent(id) }
+    return { name: 'not-found' }
+  }
   switch (head) {
     case '':
     case 'dashboard': return id ? { name: 'not-found' } : { name: 'dashboard' }
@@ -27,8 +35,8 @@ export function parseRoute(hash: string): Route {
       if (!id) return { name: 'incidents' }
       return id === 'new' ? { name: 'incident-new' } : { name: 'incident', id: decodeURIComponent(id) }
     case 'knowledge': return id ? { name: 'document', id: decodeURIComponent(id) } : { name: 'knowledge' }
+    case 'approvals': return id ? { name: 'approval', id: decodeURIComponent(id) } : { name: 'approvals' }
     case 'search':
-    case 'approvals':
     case 'audit': return id ? { name: 'not-found' } : { name: head }
     default: return { name: 'not-found' }
   }
@@ -37,7 +45,10 @@ export function parseRoute(hash: string): Route {
 export function sectionOf(route: Route): Section | null {
   switch (route.name) {
     case 'incident':
+    case 'incident-report':
+    case 'incident-audit':
     case 'incident-new': return 'incidents'
+    case 'approval': return 'approvals'
     case 'document': return 'knowledge'
     case 'not-found': return null
     default: return route.name
@@ -55,6 +66,9 @@ export function titleOf(route: Route): string {
     case 'search': return 'Search knowledge'
     case 'approvals': return 'Approvals'
     case 'audit': return 'Audit'
+    case 'approval': return 'Approval'
+    case 'incident-report': return 'Incident report'
+    case 'incident-audit': return 'Incident audit'
     case 'not-found': return 'Page not found'
   }
 }

@@ -43,3 +43,19 @@ on model output.
 
 Not yet implemented. Verified by the Phase 5 report tests: facts match SQL,
 and narrative cannot introduce records that do not exist.
+
+Phase 5 (2026-12-11): implemented as `ReportFactsBuilder` (facts read from
+SQL), the Agent Runtime route `POST /v1/reports` (narrative only), and
+`ReportNarrativeValidator` and `ReportMarkdownRenderer` in .NET.
+
+- The acceptance test compares the report facts with the stored plan,
+  approval, action and verification.
+- A narrative fails validation when it cites IDs that do not exist, or
+  mentions a restart, scale, rollback or approval that is not on record. The
+  report is then `Failed`, and its facts and Markdown are kept.
+- When the runtime is unreachable the worker retries, and after the final
+  attempt it fails the report.
+- The Markdown has a "Facts" section and a "Narrative (model-written)"
+  section that names the provider and model. Untrusted text is escaped.
+- The Agent Runtime has its own report tests in
+  `ai-platform/agent-runtime/tests/test_report_api.py`.

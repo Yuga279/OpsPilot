@@ -3,6 +3,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using OpsPilot.Application.Investigations;
 using OpsPilot.Application.Knowledge;
+using OpsPilot.Application.Reports;
+using OpsPilot.Application.Simulation;
 using OpsPilot.Infrastructure;
 using OpsPilot.Infrastructure.Knowledge;
 using OpsPilot.Infrastructure.Persistence;
@@ -11,6 +13,7 @@ using OpsPilot.Integrations.Rag;
 using OpsPilot.Worker;
 using OpsPilot.Worker.Investigations;
 using OpsPilot.Worker.Knowledge;
+using OpsPilot.Worker.Remediation;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -74,6 +77,27 @@ builder.Services.AddSingleton(new InvestigationWatchdogOptions
     Interval = TimeSpan.FromSeconds(builder.Configuration.GetValue("Investigations:WatchdogIntervalSeconds", 15)),
 });
 builder.Services.AddHostedService<InvestigationWatchdog>();
+
+// Remediation (Phase 5): simulated execution, deterministic verification, reports and approval expiry (ADR 0025-0028).
+builder.Services.AddSingleton(new SimulationEngine(ScenarioCatalog.Default));
+builder.Services.AddSingleton(new RemediationOptions
+{
+    SettlePeriod = TimeSpan.FromSeconds(Math.Max(0, builder.Configuration.GetValue("Remediation:SettleSeconds", 30))),
+    ExecutorTimeout = TimeSpan.FromSeconds(Math.Max(1, builder.Configuration.GetValue("Remediation:ExecutorTimeoutSeconds", 10))),
+    ExpiryScanInterval = TimeSpan.FromSeconds(Math.Max(1, builder.Configuration.GetValue("Remediation:ExpiryScanSeconds", 30))),
+});
+var remediationFaults = new RemediationFaults();
+// Fault hooks exist for failure-injection tests only and are never bound outside Development (ADR 0026).
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.GetSection("Remediation:Faults").Bind(remediationFaults);
+builder.Services.AddSingleton(remediationFaults);
+builder.Services.AddSingleton<SimulatedActionExecutor>();
+builder.Services.AddScoped<IOutboxMessageHandler, ExecuteActionHandler>();
+builder.Services.AddScoped<IOutboxMessageHandler, VerifyActionHandler>();
+builder.Services.AddScoped<IOutboxMessageHandler, GenerateReportHandler>();
+var reportTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Integrations:AgentRuntimeReportTimeoutSeconds", 90));
+builder.Services.AddHttpClient<IReportNarrativeClient, ReportNarrativeClient>(client => client.Timeout = reportTimeout);
+builder.Services.AddHostedService<ApprovalExpiryJob>();
 builder.Services.AddHealthChecks()
     .AddCheck(
         "self",

@@ -89,7 +89,7 @@ services:
       - key: DevAuth__Enabled
         value: "false"
       - key: Database__RequiredSchemaVersion
-        value: 003-investigations.sql
+        value: 004-remediation.sql
       - key: ConnectionStrings__Default
         sync: false
       - key: Frontend__Origin
@@ -139,7 +139,7 @@ services:
       - key: PORT
         value: "8080"
       - key: Database__RequiredSchemaVersion
-        value: 003-investigations.sql
+        value: 004-remediation.sql
       - key: ConnectionStrings__Default
         sync: false
       - key: RAG_SERVICE_URL

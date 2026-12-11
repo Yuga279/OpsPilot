@@ -460,7 +460,7 @@ describe('results', () => {
     })
     expect(await screen.findByText('Roll back deployment')).toBeInTheDocument()
     expect(screen.getByText('to_version')).toBeInTheDocument()
-    expect(screen.getByText(/Approval and execution arrive in Phase 5/)).toBeInTheDocument()
+    expect(screen.getByText(/Request remediation from the Remediation section/)).toBeInTheDocument()
     const card = screen.getByRole('article', { name: 'Proposed remediation' })
     expect(within(card).queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByText(/rejected by validation/)).not.toBeInTheDocument()

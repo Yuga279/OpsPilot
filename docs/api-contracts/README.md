@@ -32,7 +32,8 @@ trusted .NET boundary; do not accept a model-generated tenant identity.
    the action hash ([ADR 0025](../adr/0025-remediation-policy-and-approvals.md)),
    action and verification outcomes, and the report run with labelled
    narrative sections ([ADR 0028](../adr/0028-incident-report-generation.md)).
-   All execution remains .NET-controlled and simulated.
+   All execution remains .NET-controlled and simulated. Defined in
+   [`remediation-v1.md`](./remediation-v1.md).
 
 Define schemas before implementation of each integration. Producers generate
 OpenAPI, and the snapshots are committed under
