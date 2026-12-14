@@ -176,6 +176,15 @@ public sealed class GenerateReportHandler(
         {
             return await FailAsync(db, report, facts, $"The report run failed: {exception.Message}", message.CorrelationId, cancellationToken);
         }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Any other error is retried, and on the final attempt the report is failed, so it never stays
+            // Generating (and the report page never polls forever).
+            logger.LogError(exception, "Report run {ReportId} failed unexpectedly.", report.Id);
+            if (!context.IsFinalAttempt(message))
+                return OutboxHandlerResult.Retry("report_run_error");
+            return await FailAsync(db, report, facts, "The report run failed unexpectedly.", message.CorrelationId, cancellationToken);
+        }
 
         if (ReportNarrativeValidator.Validate(result.Narrative, result.ReferencedIds, facts) is { } rejection)
         {

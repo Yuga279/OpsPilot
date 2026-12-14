@@ -78,8 +78,10 @@ public static partial class ReportNarrativeValidator
 
     private static readonly (string ActionType, Regex Pattern)[] ActionMentions =
     [
-        ("RestartService", new Regex(@"\b(RestartService|restart(ed|ing|s)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("ScaleDeployment", new Regex(@"\b(ScaleDeployment|scal(e|ed|ing)\s+(up|out|down|the|deployment)|scaled)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        // Only wording that says the action was carried out counts: "the service restarts cleanly" or "scale up if it
+        // recurs" describe behaviour or advice, not an action that happened.
+        ("RestartService", new Regex(@"\b(RestartService|restarted|restart\s+(was|of))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("ScaleDeployment", new Regex(@"\b(ScaleDeployment|scaled|scale-out\s+was|scaling\s+(up|out|down)\s+(was|of))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
         ("RollbackDeployment", new Regex(@"\b(RollbackDeployment|roll(ed|ing)?[\s-]?back|rollback)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
     ];
 

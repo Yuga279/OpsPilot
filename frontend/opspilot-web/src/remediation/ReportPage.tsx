@@ -106,26 +106,39 @@ function FactsView({ facts }: { facts: ReportFacts }) {
 }
 
 export function ReportPage({ id }: { id: string }) {
-  const [report, setReport] = React.useState<ReportResponse | null>(null)
-  const [missing, setMissing] = React.useState(false)
-  const [error, setError] = React.useState('')
-  const [loaded, setLoaded] = React.useState(false)
+  // State is kept with the incident it belongs to, so another incident's report is never shown under this one.
+  const [state, setState] = React.useState<{ id: string, report: ReportResponse | null, missing: boolean, error: string } | null>(null)
+  const latestId = React.useRef(id)
+  const inFlight = React.useRef(false)
+  React.useEffect(() => { latestId.current = id }, [id])
 
   const load = React.useCallback(() => getReport(id)
-    .then(value => {
-      setReport(value)
-      setMissing(false)
-      setError('')
-    })
-    .catch((reason: unknown) => {
-      if (reason instanceof RemediationApiError && reason.status === 404) setMissing(true)
-      else setError('Unable to load the report.')
-    })
-    .finally(() => setLoaded(true)), [id])
+    .then(value => ({ report: value as ReportResponse | null, missing: false, error: '' }))
+    .catch((reason: unknown) => reason instanceof RemediationApiError && reason.status === 404
+      ? { report: null, missing: true, error: '' }
+      : { report: null, missing: false, error: 'Unable to load the report.' })
+    .then(next => {
+      // A late response for an incident the page no longer shows is ignored.
+      if (latestId.current !== id) return
+      setState(previous => ({
+        id, ...next,
+        // A failed refresh keeps the report already shown for this incident.
+        report: next.error && previous?.id === id ? previous.report : next.report,
+      }))
+    }), [id])
 
   React.useEffect(() => { void load() }, [load])
+  const current = state?.id === id ? state : null
+  const report = current?.report ?? null
+  const missing = current?.missing ?? false
+  const error = current?.error ?? ''
+  const loaded = current !== null
   const generating = report?.status === 'Generating'
-  usePolling(generating, () => void load(), 2000)
+  usePolling(generating, () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    void load().finally(() => { inFlight.current = false })
+  }, 2000)
 
   return (
     <section className="content remediation-page" aria-labelledby="report-title">
@@ -167,10 +180,10 @@ export function ReportPage({ id }: { id: string }) {
               <p className="remediation-notice">Written by an AI model{report.provider ? ` (${report.provider}${report.model ? ` / ${report.model}` : ''})` : ''}. Check it against the facts above.</p>
               <p>{report.narrative.summary}</p>
               {report.narrative.outstandingRisks.length > 0 && (
-                <><h3>Outstanding risks</h3><ul className="remediation-list">{report.narrative.outstandingRisks.map(item => <li key={item}>{item}</li>)}</ul></>
+                <><h3>Outstanding risks</h3><ul className="remediation-list">{report.narrative.outstandingRisks.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></>
               )}
               {report.narrative.followUps.length > 0 && (
-                <><h3>Follow-ups</h3><ul className="remediation-list">{report.narrative.followUps.map(item => <li key={item}>{item}</li>)}</ul></>
+                <><h3>Follow-ups</h3><ul className="remediation-list">{report.narrative.followUps.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></>
               )}
             </section>
           )}

@@ -6,6 +6,7 @@ import { parseRoute, sectionOf } from '../routing'
 import { ActionPanel } from './ActionPanel'
 import { ApprovalPage } from './ApprovalPage'
 import { ApprovalsInboxPage } from './ApprovalsInboxPage'
+import { AuditPage } from './AuditPage'
 import { RemediationPanel } from './RemediationPanel'
 import { ReportPage } from './ReportPage'
 import type {
@@ -227,6 +228,33 @@ describe('report page', () => {
     mockApi({})
     render(<ReportPage id="inc-1" />)
     expect(await screen.findByText(/No report yet/)).toBeInTheDocument()
+  })
+
+  it('never shows the previous incident\'s report after switching incidents', async () => {
+    mockApi({ 'GET /api/incidents/inc-1/report': () => report })
+    const { rerender } = render(<ReportPage id="inc-1" />)
+    expect(await screen.findByText('The leak was fixed.')).toBeInTheDocument()
+    rerender(<ReportPage id="inc-2" />)
+    expect(await screen.findByText(/No report yet/)).toBeInTheDocument()
+    expect(screen.queryByText('The leak was fixed.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Download Markdown' })).not.toBeInTheDocument()
+  })
+})
+
+describe('audit page', () => {
+  it('never shows the previous incident\'s audit rows after switching incidents', async () => {
+    mockApi({
+      'GET /api/incidents/inc-1/audit': () => ({ items: [{
+        id: 'aud-1', actorType: 'User', actorId: 'u2', actorName: 'Eng', action: 'remediation.request', resourceType: 'RemediationPlan',
+        resourceId: 'plan-1', occurredAtUtc: '2026-12-10T10:00:00Z', correlationId: 'c', details: {},
+      }] }),
+      'GET /api/incidents/inc-2/audit': () => json({ type: 'https://opspilot.local/problems/not-found' }, 500),
+    })
+    const { rerender } = render(<AuditPage me={engineer} id="inc-1" />)
+    expect(await screen.findByText('remediation.request')).toBeInTheDocument()
+    rerender(<AuditPage me={engineer} id="inc-2" />)
+    expect(await screen.findByText(/Unable to load the audit trail/)).toBeInTheDocument()
+    expect(screen.queryByText('remediation.request')).not.toBeInTheDocument()
   })
 })
 

@@ -17,6 +17,12 @@ public sealed class RemediationOptions
     public TimeSpan ExecutorTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     public TimeSpan ExpiryScanInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long after the decision an approved action may still start. A later delivery (the worker was down or the
+    /// outbox was delayed) is refused, so an action never runs on a stale decision.
+    /// </summary>
+    public TimeSpan ExecutionWindow { get; set; } = TimeSpan.FromMinutes(60);
 }
 
 /// <summary>

@@ -73,3 +73,8 @@ show:
 - A handler never reads or writes outside the tenant of its message.
 
 The fault switches (`Remediation:Faults:*`) are bound only in Development.
+
+Before applying, the worker also refuses an action when the incident is no
+longer `Remediating`, or when more than `Remediation:ExecutionWindowMinutes`
+(default 60) have passed since the decision. Both refusals are cases of
+`An_action_that_is_no_longer_authorized_is_refused_before_applying`.

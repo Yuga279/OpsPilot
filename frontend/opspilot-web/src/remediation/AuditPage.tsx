@@ -7,24 +7,31 @@ import { incidentLink } from './format'
 import type { AuditEntryResponse } from './types'
 
 export function AuditPage({ me, id }: { me: Me, id: string }) {
-  const [items, setItems] = React.useState<AuditEntryResponse[] | null>(null)
-  const [error, setError] = React.useState('')
-  const [forbidden, setForbidden] = React.useState(me.role === 'Viewer')
+  // State is kept with the incident it belongs to, so another incident's audit rows are never shown under this one.
+  const [state, setState] = React.useState<{ id: string, items: AuditEntryResponse[] | null, error: string, forbidden: boolean } | null>(null)
+  const latestId = React.useRef(id)
+  React.useEffect(() => { latestId.current = id }, [id])
 
   const load = React.useCallback(() => listAudit(id)
-    .then(result => {
-      setItems(result.items)
-      setError('')
-    })
+    .then(result => ({ items: result.items as AuditEntryResponse[] | null, error: '', forbidden: false }))
     .catch((reason: unknown) => {
-      if (reason instanceof RemediationApiError && reason.status === 403) setForbidden(true)
-      else if (reason instanceof RemediationApiError && reason.status === 404) setError('Incident not found.')
-      else setError('Unable to load the audit trail.')
+      if (reason instanceof RemediationApiError && reason.status === 403) return { items: null, error: '', forbidden: true }
+      if (reason instanceof RemediationApiError && reason.status === 404) return { items: null, error: 'Incident not found.', forbidden: false }
+      return { items: null, error: 'Unable to load the audit trail.', forbidden: false }
+    })
+    .then(next => {
+      // A late response for an incident the page no longer shows is ignored.
+      if (latestId.current === id) setState({ id, ...next })
     }), [id])
 
   React.useEffect(() => {
     if (me.role !== 'Viewer') void load()
   }, [load, me.role])
+
+  const current = state?.id === id ? state : null
+  const items = current?.items ?? null
+  const error = current?.error ?? ''
+  const forbidden = me.role === 'Viewer' || (current?.forbidden ?? false)
 
   return (
     <section className="content remediation-page" aria-labelledby="audit-title">

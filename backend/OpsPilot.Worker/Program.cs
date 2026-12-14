@@ -85,6 +85,7 @@ builder.Services.AddSingleton(new RemediationOptions
     SettlePeriod = TimeSpan.FromSeconds(Math.Max(0, builder.Configuration.GetValue("Remediation:SettleSeconds", 30))),
     ExecutorTimeout = TimeSpan.FromSeconds(Math.Max(1, builder.Configuration.GetValue("Remediation:ExecutorTimeoutSeconds", 10))),
     ExpiryScanInterval = TimeSpan.FromSeconds(Math.Max(1, builder.Configuration.GetValue("Remediation:ExpiryScanSeconds", 30))),
+    ExecutionWindow = TimeSpan.FromMinutes(Math.Max(1, builder.Configuration.GetValue("Remediation:ExecutionWindowMinutes", 60))),
 });
 var remediationFaults = new RemediationFaults();
 // Fault hooks exist for failure-injection tests only and are never bound outside Development (ADR 0026).

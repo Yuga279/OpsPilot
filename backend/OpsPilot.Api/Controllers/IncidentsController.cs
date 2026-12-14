@@ -338,7 +338,16 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
                 audit.Write(tenantId.Value, AuditActorType.User, ActorId(), "report.requested", "IncidentReport", report.Id.ToString(), CorrelationId(),
                     new { incidentId = incident.Id, report.Version, trigger = report.Trigger.ToString() });
             }
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || InvestigationHttp.IsUniqueViolation(exception))
+            {
+                // Another writer (for example the verification worker resolving the incident and queueing its report)
+                // saved first; nothing of this update was stored. Same answer as a stale If-Match.
+                return StatusCode(412);
+            }
         }
 
         Response.Headers.ETag = ETag(incident.RowVersion);

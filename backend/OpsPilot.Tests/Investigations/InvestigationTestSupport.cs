@@ -42,11 +42,15 @@ public sealed class ConcurrencyFault : SaveChangesInterceptor
     public int Hits { get; private set; }
     public Action? BeforeFault { get; set; }
 
+    /// <summary>Which saves fail; by default those that modify an investigation task.</summary>
+    public Func<DbContext, bool>? Applies { get; set; }
+
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        if (FailTimes > 0 && eventData.Context!.ChangeTracker.Entries<OpsPilot.Domain.Investigations.InvestigationTask>()
-                .Any(entry => entry.State == EntityState.Modified))
+        var applies = Applies ?? (context => context.ChangeTracker.Entries<OpsPilot.Domain.Investigations.InvestigationTask>()
+            .Any(entry => entry.State == EntityState.Modified));
+        if (FailTimes > 0 && applies(eventData.Context!))
         {
             FailTimes--;
             Hits++;

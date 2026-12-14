@@ -202,6 +202,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
     [InlineData("expired-before-decision")]
     [InlineData("used-by-another-action")]
     [InlineData("incident-no-longer-remediating")]
+    [InlineData("approved-too-long-ago")]
     public async Task An_action_that_is_no_longer_authorized_is_refused_before_applying(string scenario)
     {
         var (incident, _) = await _h.SeedInvestigatedIncidentAsync();
@@ -226,6 +227,9 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
                     break;
                 case "incident-no-longer-remediating":
                     (await db.Incidents.SingleAsync(x => x.Id == incident)).Status = IncidentStatus.Resolved;
+                    break;
+                case "approved-too-long-ago":
+                    _h.Clock.Advance(TimeSpan.FromMinutes(61));
                     break;
             }
             await db.SaveChangesAsync();
@@ -262,8 +266,10 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
         Assert.Contains("Not available", report.Markdown);
     }
 
-    [Fact]
-    public async Task An_unreachable_runtime_retries_then_fails_the_report_on_the_final_attempt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_failing_report_run_retries_then_fails_the_report_on_the_final_attempt(bool unexpectedError)
     {
         var incident = await _h.Api.SeedIncidentAsync(TenantA, IncidentStatus.Resolved);
         await using (var db = Db())
@@ -273,7 +279,10 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
             db.OutboxMessages.Add(message);
             await db.SaveChangesAsync();
         }
-        _h.Narrative.Exception = new AgentRuntimeException("agent_unavailable", "down", retryable: true);
+        // An unexpected error (not an Agent Runtime error) must not leave the report Generating either.
+        _h.Narrative.Exception = unexpectedError
+            ? new InvalidOperationException("unexpected")
+            : new AgentRuntimeException("agent_unavailable", "down", retryable: true);
         var pending = Assert.Single(await _h.MessagesAsync(RemediationMessageTypes.GenerateReport));
         Assert.IsType<OutboxHandlerResult.RetryResult>(await _h.ReportHandler().HandleAsync(pending, Context, default));
         var final = pending with { Attempts = 5 };

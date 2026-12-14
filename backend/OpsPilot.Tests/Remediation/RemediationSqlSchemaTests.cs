@@ -10,7 +10,7 @@ using OpsPilot.Tests.Investigations;
 
 namespace OpsPilot.Tests.Remediation;
 
-/// <summary>Runs the real migration scripts, including 004-remediation.sql, on a disposable SQL Server database (ADR 0015).</summary>
+/// <summary>Runs the real migration scripts, including 004-remediation.sql and 005-tenant-scoped-keys.sql, on a disposable SQL Server database (ADR 0015).</summary>
 public sealed class RemediationSqlSchemaTests : IAsyncLifetime
 {
     private readonly string? _baseConnectionString = Environment.GetEnvironmentVariable("OPSPILOT_TEST_SQL_CONNECTION");
@@ -92,6 +92,43 @@ public sealed class RemediationSqlSchemaTests : IAsyncLifetime
         stored.DecidedByUserId = stored.RequestedByUserId;
         var violation = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         Assert.Contains("CK_Approvals_DeciderIsNotRequester", violation.InnerException!.Message);
+    }
+
+    [SqlServerFact]
+    public async Task A_row_cannot_reference_a_parent_of_another_tenant()
+    {
+        await ApplyMigrationsAsync();
+        var (tenant, incident, task) = await SeedAsync();
+        var (other, otherIncident, _) = await SeedAsync();
+
+        // A plan of one tenant that points at another tenant's incident is rejected by the database itself.
+        await using (var db = Context(tenant))
+        {
+            var (plan, _, _) = NewChain(tenant, otherIncident, task, 1);
+            db.RemediationPlans.Add(plan);
+            var violation = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Contains("FK_RemediationPlans_Incidents_Tenant", violation.InnerException!.Message);
+        }
+
+        // So is evidence of one tenant attached to another tenant's investigation task.
+        await using (var db = Context(other))
+        {
+            db.IncidentEvidenceItems.Add(new IncidentEvidence
+            {
+                Id = Guid.CreateVersion7(), TenantId = other, IncidentId = otherIncident, TaskId = task, Kind = EvidenceKind.DbPool,
+                ServiceKey = "payment-api", RequestKey = "k", Summary = "s", ResultJson = "{}", CapturedAtUtc = DateTimeOffset.UtcNow,
+            });
+            var violation = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Contains("FK_IncidentEvidence_Tasks_Tenant", violation.InnerException!.Message);
+        }
+
+        // The same rows within one tenant are accepted.
+        await using (var db = Context(tenant))
+        {
+            var (plan, _, _) = NewChain(tenant, incident, task, 1);
+            db.RemediationPlans.Add(plan);
+            await db.SaveChangesAsync();
+        }
     }
 
     [SqlServerFact]

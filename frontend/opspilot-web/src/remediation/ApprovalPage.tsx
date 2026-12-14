@@ -147,7 +147,8 @@ export function ApprovalPage({ me, id }: { me: Me, id: string }) {
             {approval.status === 'Pending' && (
               <div className="remediation-field">
                 <label htmlFor="decision-comment">Comment{approval.justificationRequired ? ' (required to approve)' : ' (optional)'}</label>
-                <textarea id="decision-comment" rows={3} maxLength={2000} value={comment} disabled={!decidable} aria-invalid={Boolean(commentError)} aria-describedby={commentError ? 'decision-comment-error' : undefined} onChange={e => { setComment(e.target.value); setCommentError('') }} />
+                <textarea id="decision-comment" rows={3} maxLength={2000} value={comment} disabled={!decidable} aria-invalid={Boolean(commentError)} aria-describedby={commentError ? 'decision-comment-notice decision-comment-error' : 'decision-comment-notice'} onChange={e => { setComment(e.target.value); setCommentError('') }} />
+                <small id="decision-comment-notice" className="remediation-muted">Your comment is recorded in the incident report. The report narrative is written by an external AI model, which receives the report facts, including this comment. Do not include secrets or personal data.</small>
                 {commentError && <small id="decision-comment-error" className="remediation-field-error" role="alert">{commentError}</small>}
               </div>
             )}

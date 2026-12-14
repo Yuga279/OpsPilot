@@ -287,6 +287,9 @@ public sealed class ReportNarrativeValidatorTests
         Assert.Contains("RestartService", ReportNarrativeValidator.Validate(Narrative("The service was restarted and recovered."), [], Facts()));
         Assert.Contains("RollbackDeployment", ReportNarrativeValidator.Validate(Narrative("A rollback fixed it."), [], Facts(withAction: false)));
         Assert.Contains("approval", ReportNarrativeValidator.Validate(Narrative("It was approved by the on-call lead."), [], Facts(withAction: false)));
+        Assert.Contains("ScaleDeployment", ReportNarrativeValidator.Validate(Narrative("The deployment was scaled to 6 replicas."), [], Facts()));
+        // Describing behaviour or giving advice is not a claim that the action happened.
+        Assert.Null(ReportNarrativeValidator.Validate(Narrative("After the rollback the service restarts cleanly; scale up if load grows."), [], Facts()));
         // Recommending an action that did not happen is allowed outside the summary.
         Assert.Null(ReportNarrativeValidator.Validate(new ReportNarrative("Resolved manually.", ["Consider a restart."], ["Roll back if it recurs."]), [], Facts(withAction: false)));
     }

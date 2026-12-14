@@ -320,6 +320,49 @@ public sealed class RemediationApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_decision_that_loses_a_race_answers_from_the_recorded_state()
+    {
+        var approver = await _h.ClientAsync(InvestigationApiFactory.ApproverA2);
+        _h.Api.Fault.Applies = context => context.ChangeTracker.Entries<Approval>().Any(entry => entry.State == EntityState.Modified);
+
+        // A new plan version invalidated the approval while the decision was being saved.
+        var (incident, _) = await _h.SeedInvestigatedIncidentAsync();
+        var (_, approvalId, hash) = await RequestAsync(incident);
+        _h.Api.Fault.BeforeFault = () => RecordElsewhere(approvalId, approval => approval.Status = ApprovalStatus.Invalidated);
+        _h.Api.Fault.FailTimes = 1;
+        await AssertProblem(await RemediationHarness.DecideAsync(approver, approvalId, "Approve", hash, "ok"), HttpStatusCode.Conflict, "approval-invalidated");
+
+        // The expiry job expired it first.
+        var (incident2, _) = await _h.SeedInvestigatedIncidentAsync();
+        var (_, approvalId2, hash2) = await RequestAsync(incident2);
+        _h.Api.Fault.BeforeFault = () => RecordElsewhere(approvalId2, approval => approval.Status = ApprovalStatus.Expired);
+        _h.Api.Fault.FailTimes = 1;
+        await AssertProblem(await RemediationHarness.DecideAsync(approver, approvalId2, "Reject", hash2), HttpStatusCode.Conflict, "approval-expired");
+
+        // The same approver's identical decision (a retried request) was saved first: answer 200 with what was recorded.
+        var (incident3, _) = await _h.SeedInvestigatedIncidentAsync();
+        var (_, approvalId3, hash3) = await RequestAsync(incident3);
+        _h.Api.Fault.BeforeFault = () => RecordElsewhere(approvalId3, approval =>
+        {
+            approval.Status = ApprovalStatus.Rejected;
+            approval.DecidedByUserId = InvestigationApiFactory.ApproverA2;
+            approval.DecidedAtUtc = _h.Clock.GetUtcNow();
+        });
+        _h.Api.Fault.FailTimes = 1;
+        var replay = await RemediationHarness.DecideAsync(approver, approvalId3, "Reject", hash3);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal("Rejected", (await Json(replay)).GetProperty("approval").GetProperty("status").GetString());
+        Assert.Equal(3, _h.Api.Fault.Hits);
+    }
+
+    private void RecordElsewhere(Guid approvalId, Action<Approval> change)
+    {
+        using var db = _h.Api.NewContext(TenantA);
+        change(db.Approvals.Single(x => x.Id == approvalId));
+        db.SaveChanges();
+    }
+
+    [Fact]
     public async Task An_incident_that_was_in_production_keeps_the_production_risk_level()
     {
         // The environment was switched from Production to Staging before the investigation ran.
@@ -383,5 +426,25 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Equal("ManualResolution", report.GetProperty("trigger").GetString());
         Assert.Equal("Ready", report.GetProperty("status").GetString());
         Assert.True(report.GetProperty("facts").GetProperty("incident").GetProperty("manualResolution").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_manual_resolution_that_loses_a_race_returns_412_and_stores_nothing()
+    {
+        var incident = await _h.Api.SeedIncidentAsync(TenantA, IncidentStatus.Triaging);
+        var engineer = await _h.ClientAsync(InvestigationApiFactory.EngineerA);
+        var current = await engineer.GetAsync($"/api/incidents/{incident}");
+        _h.Api.Fault.Applies = context => context.ChangeTracker.Entries<Incident>().Any(entry => entry.State == EntityState.Modified);
+        _h.Api.Fault.FailTimes = 1;
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/incidents/{incident}")
+        {
+            Content = JsonContent.Create(new { status = "Resolved", resolutionNote = "Fixed by hand." }),
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", current.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await engineer.SendAsync(request)).StatusCode);
+
+        await using var db = _h.Api.NewContext(TenantA);
+        Assert.Equal(IncidentStatus.Triaging, (await db.Incidents.SingleAsync(x => x.Id == incident)).Status);
+        Assert.Equal(0, await db.IncidentReports.CountAsync());
     }
 }

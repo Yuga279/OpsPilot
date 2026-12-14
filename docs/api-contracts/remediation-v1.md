@@ -279,9 +279,11 @@ model is not configured, 502 `{"detail": {"code": "invalid_model_output" |
 "model_unavailable", "message": "…"}}`.
 
 .NET validates again: the same ID rules, and the `summary` may name an
-action (`RestartService`, `ScaleDeployment`, `RollbackDeployment`, "restart",
-"scale", "roll back"/"rollback") only when a matching action exists in the
-facts, and may mention an approval only when one exists. No narrative text
+action as carried out (`RestartService`, "restarted", "restart was/of";
+`ScaleDeployment`, "scaled"; `RollbackDeployment`, "rolled back",
+"rollback") only when a matching action exists in the facts. Wording about
+behaviour or advice ("the service restarts cleanly", "scale up if load grows")
+is not a claim that an action happened, and may mention an approval only when one exists. No narrative text
 may contain a link or URL (a scheme such as `https://`, `www.`, `mailto:`,
 `data:`, or Markdown link syntax `](`). A rejected narrative fails the report
 run with a fixed reason that never repeats model text; the facts stay
@@ -289,6 +291,10 @@ available. Every untrusted string in the report Markdown is escaped, so it
 cannot form HTML, links, images, emphasis, code, headings, quotes or lists.
 
 ## 5. Tables (`infrastructure/sql/004-remediation.sql`, idempotent)
+
+`infrastructure/sql/005-tenant-scoped-keys.sql` makes every foreign key to a
+tenant-owned parent, in all schemas, reference `(TenantId, Id)`, so the
+database itself rejects a row that points at another tenant's record.
 
 Schema `remediation`: `RemediationPlans`, `Approvals`, `AgentActions`,
 `RecoveryVerifications`, `IncidentReports`. Schema `simulation`:
@@ -311,6 +317,7 @@ report `(TenantId, IncidentId, Version)`; applied action
 | `Remediation:SettleSeconds` | 30 | worker |
 | `Remediation:ExecutorTimeoutSeconds` | 10 | worker |
 | `Remediation:ExpiryScanSeconds` | 30 | worker |
+| `Remediation:ExecutionWindowMinutes` | 60 | worker: an approved action that has not started this long after the decision is refused (`approval_invalid`) |
 | `Remediation:Faults:*` (`DelayMilliseconds`, `TimeoutBeforeApply`, `TimeoutAfterApply`, `Fail`, `MetricsUnavailable`) | off | worker, Development only |
 | `Integrations:AgentRuntimeReportTimeoutSeconds` | 90 | worker |
 

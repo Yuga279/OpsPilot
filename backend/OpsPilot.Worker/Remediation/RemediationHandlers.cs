@@ -116,7 +116,7 @@ public sealed class ExecuteActionHandler(
                 return await SucceedAsync(db, action, plan, incident, recorded, correlationId, cancellationToken);
         }
 
-        if (Refusal(action, plan, approval, incident, timeProvider.GetUtcNow()) is { } refusal)
+        if (Refusal(action, plan, approval, incident, timeProvider.GetUtcNow(), options.ExecutionWindow) is { } refusal)
         {
             logger.LogWarning("Action {ActionId} was refused before applying: {Reason}", action.Id, refusal);
             return await FailAsync(db, action, plan, incident, "approval_invalid", refusal, "action.refused", correlationId, cancellationToken);
@@ -171,7 +171,8 @@ public sealed class ExecuteActionHandler(
     }
 
     /// <summary>The checks made immediately before applying (ADR 0026); null when the action may run.</summary>
-    internal static string? Refusal(AgentAction action, RemediationPlan plan, Approval approval, Incident incident, DateTimeOffset now)
+    internal static string? Refusal(
+        AgentAction action, RemediationPlan plan, Approval approval, Incident incident, DateTimeOffset now, TimeSpan executionWindow)
     {
         // Approval moves the incident to Remediating; any other status means the approved situation no longer holds.
         if (incident.Status != IncidentStatus.Remediating)
@@ -180,6 +181,8 @@ public sealed class ExecuteActionHandler(
             return $"The approval is {approval.Status}, not Approved.";
         if (approval.DecidedAtUtc is not { } decided || decided > approval.ExpiresAtUtc)
             return "The approval was not granted before it expired.";
+        if (now > decided + executionWindow)
+            return $"The approval was granted more than {executionWindow.TotalMinutes:0} minutes ago; request the remediation again.";
         if (approval.DecidedByUserId is not { } decider || decider == approval.RequestedByUserId)
             return "The approval was not decided by a different user.";
         if (approval.ConsumedByActionId is { } consumed && consumed != action.Id)
