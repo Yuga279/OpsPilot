@@ -73,6 +73,9 @@ public static partial class ReportNarrativeValidator
     [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")]
     private static partial Regex GuidPattern();
 
+    [GeneratedRegex(@"[a-z][a-z0-9+.-]*:/{1,}|\bwww\.|\]\s*\(|\bmailto:|\bdata:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LinkPattern();
+
     private static readonly (string ActionType, Regex Pattern)[] ActionMentions =
     [
         ("RestartService", new Regex(@"\b(RestartService|restart(ed|ing|s)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
@@ -117,15 +120,19 @@ public static partial class ReportNarrativeValidator
         foreach (var reference in facts.RunbookReferences)
             allowedInText.Add(reference.DocumentId.ToString("D"));
         if (referencedIds.FirstOrDefault(id => !known.Contains(id)) is { } unknown)
-            return $"The narrative references '{Clip(unknown)}', which is not a record in this report.";
+            return "The narrative references an ID that is not a record in this report.";
 
-        var texts = new[] { narrative.Summary }.Concat(narrative.OutstandingRisks).Concat(narrative.FollowUps);
+        var texts = new[] { narrative.Summary }.Concat(narrative.OutstandingRisks).Concat(narrative.FollowUps).ToList();
+        // The narrative is model-written and may carry injected content: links could leak data or phish once the
+        // Markdown is opened in a previewer, so it may not contain any.
+        if (texts.Any(text => LinkPattern().IsMatch(text)))
+            return "The narrative contains a link or URL, which is not allowed.";
         foreach (var text in texts)
         {
             foreach (Match match in GuidPattern().Matches(text))
             {
                 if (!allowedInText.Contains(match.Value))
-                    return $"The narrative mentions '{match.Value}', which is not a record in this report.";
+                    return "The narrative mentions an ID that is not a record in this report.";
             }
         }
 
@@ -141,11 +148,10 @@ public static partial class ReportNarrativeValidator
         return null;
     }
 
-    private static string Clip(string value) => value.Length <= 60 ? value : value[..60];
 }
 
 /// <summary>Renders the report Markdown: the fact part from SQL and, when present, the labelled narrative part.</summary>
-public static class ReportMarkdownRenderer
+public static partial class ReportMarkdownRenderer
 {
     public static string Render(ReportFacts facts, ReportNarrative? narrative, string? provider, string? model, int version, DateTimeOffset generatedAtUtc)
     {
@@ -280,9 +286,31 @@ public static class ReportMarkdownRenderer
 
     private static string Number(double? value) => value is null ? "n/a" : value.Value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    /// <summary>Untrusted text stays on one line and cannot open HTML or break the table layout.</summary>
-    private static string Escape(string value) =>
-        value.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal)
-            .Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal)
-            .Replace("|", "\\|", StringComparison.Ordinal);
+    /// <summary>
+    /// Untrusted text stays on one line and renders as literal text: it cannot open HTML, form links or images,
+    /// add emphasis or code, start a heading, quote or list, or break the table layout.
+    /// </summary>
+    private static string Escape(string value)
+    {
+        var text = new StringBuilder(value.Length + 16);
+        foreach (var c in value)
+        {
+            switch (c)
+            {
+                case '\r' or '\n': text.Append(' '); break;
+                case '&': text.Append("&amp;"); break;
+                case '<': text.Append("&lt;"); break;
+                case '>': text.Append("&gt;"); break;
+                case '\\' or '`' or '*' or '_' or '[' or ']' or '(' or ')' or '!' or '#' or '|' or '~':
+                    text.Append('\\').Append(c);
+                    break;
+                default: text.Append(c); break;
+            }
+        }
+        // A leading "-", "+", "=" or "1." would start a list or underline a heading; escape its punctuation.
+        return LeadingBlockMarker().Replace(text.ToString(), match => $"{match.Groups[1].Value}\\{match.Groups[2].Value}", 1);
+    }
+
+    [GeneratedRegex(@"^(\s*\d*)([-+=.)])")]
+    private static partial Regex LeadingBlockMarker();
 }

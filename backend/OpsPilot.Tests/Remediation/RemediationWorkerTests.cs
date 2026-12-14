@@ -201,6 +201,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
     [InlineData("rejected")]
     [InlineData("expired-before-decision")]
     [InlineData("used-by-another-action")]
+    [InlineData("incident-no-longer-remediating")]
     public async Task An_action_that_is_no_longer_authorized_is_refused_before_applying(string scenario)
     {
         var (incident, _) = await _h.SeedInvestigatedIncidentAsync();
@@ -222,6 +223,9 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
                     break;
                 case "used-by-another-action":
                     approval.ConsumedByActionId = Guid.NewGuid();
+                    break;
+                case "incident-no-longer-remediating":
+                    (await db.Incidents.SingleAsync(x => x.Id == incident)).Status = IncidentStatus.Resolved;
                     break;
             }
             await db.SaveChangesAsync();

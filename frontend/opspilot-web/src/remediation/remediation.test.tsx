@@ -121,6 +121,25 @@ describe('request remediation', () => {
     expect(screen.getByText('Policy refused this action.')).toBeInTheDocument()
   })
 
+  it('blocks a refused proposal until its parameters are edited', async () => {
+    const refused = overview()
+    refused.proposal!.proposal.parameters = { replicas: 50 }
+    refused.proposal!.policy = { allowed: false, riskLevel: 'R3', requiresApproval: true, justificationRequired: false, violations: ['Replicas must be from 1 to 10.'] }
+    const fetchMock = mockApi({
+      'GET /api/incidents/inc-1/remediation': () => refused,
+      'POST /api/incidents/inc-1/remediation': () => json({ plan: plan(), approval: approval(), policy: overview().proposal!.policy }, 201),
+    })
+    render(<RemediationPanel incidentId="inc-1" incidentStatus="Triaging" me={engineer} />)
+    expect(await screen.findByText('Replicas must be from 1 to 10.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Request remediation' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/Replicas/), { target: { value: '4' } })
+    expect(screen.getByText(/checked again when you submit/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Request remediation' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true))
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1]!
+    expect(JSON.parse(post.body as string)).toEqual({ taskId: 'task-1', parameters: { replicas: 4 } })
+  })
+
   it('is read-only for Viewers', async () => {
     mockApi({ 'GET /api/incidents/inc-1/remediation': () => overview() })
     render(<RemediationPanel incidentId="inc-1" incidentStatus="Triaging" me={viewer} />)

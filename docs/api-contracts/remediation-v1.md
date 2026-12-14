@@ -111,6 +111,11 @@ Errors are ProblemDetails with `type` `https://opspilot.local/problems/<code>`.
 `POST /api/incidents/{id}/remediation` and `POST .../decision` need an
 `Idempotency-Key` header (1–100 characters).
 
+`PATCH /api/incidents/{id}` refuses an `environment` change with 409
+`remediation-in-progress` while the incident is `AwaitingApproval`,
+`Remediating` or `Verifying`, or has a plan that is `Proposed`, `Requested`,
+`Approved` or `Executing`: the risk level and action hash are bound to it.
+
 ```ts
 type RiskLevel = 'R0' | 'R1' | 'R2' | 'R3' | 'R4'
 type Params = Record<string, string | number>
@@ -273,8 +278,12 @@ model is not configured, 502 `{"detail": {"code": "invalid_model_output" |
 .NET validates again: the same ID rules, and the `summary` may name an
 action (`RestartService`, `ScaleDeployment`, `RollbackDeployment`, "restart",
 "scale", "roll back"/"rollback") only when a matching action exists in the
-facts, and may mention an approval only when one exists. A rejected
-narrative fails the report run; the facts stay available.
+facts, and may mention an approval only when one exists. No narrative text
+may contain a link or URL (a scheme such as `https://`, `www.`, `mailto:`,
+`data:`, or Markdown link syntax `](`). A rejected narrative fails the report
+run with a fixed reason that never repeats model text; the facts stay
+available. Every untrusted string in the report Markdown is escaped, so it
+cannot form HTML, links, images, emphasis, code, headings, quotes or lists.
 
 ## 5. Tables (`infrastructure/sql/004-remediation.sql`, idempotent)
 

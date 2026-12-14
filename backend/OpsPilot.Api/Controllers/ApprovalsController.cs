@@ -182,8 +182,19 @@ public sealed class ApprovalsController(
             db.ChangeTracker.Clear();
             var recorded = await db.Approvals.AsNoTracking().SingleAsync(x => x.Id == approvalId, cancellationToken);
             if (recorded.Status == target && recorded.DecidedByUserId == userId)
-                return Ok(await DecisionResponseAsync(recorded, plan, incident, cancellationToken));
-            return RemediationHttp.Problem(this, 409, "approval-decided", $"This approval was already {recorded.Status}.");
+            {
+                // Answer with the recorded state, not the in-memory plan and incident of the lost attempt.
+                var recordedPlan = await db.RemediationPlans.AsNoTracking().SingleAsync(x => x.Id == recorded.PlanId, cancellationToken);
+                var recordedIncident = await db.Incidents.AsNoTracking().SingleAsync(x => x.Id == recorded.IncidentId, cancellationToken);
+                return Ok(await DecisionResponseAsync(recorded, recordedPlan, recordedIncident, cancellationToken));
+            }
+            return recorded.Status switch
+            {
+                ApprovalStatus.Invalidated => RemediationHttp.Problem(this, 409, "approval-invalidated", "This approval was invalidated because the plan changed."),
+                ApprovalStatus.Expired => RemediationHttp.Problem(this, 409, "approval-expired", "This approval expired; request the remediation again."),
+                ApprovalStatus.Pending => RemediationHttp.Problem(this, 409, "concurrency-conflict", "The approval changed while your decision was saved; reload and try again."),
+                _ => RemediationHttp.Problem(this, 409, "approval-decided", $"This approval was already {recorded.Status}."),
+            };
         }
 
         return Ok(await DecisionResponseAsync(approval, plan, incident, cancellationToken));

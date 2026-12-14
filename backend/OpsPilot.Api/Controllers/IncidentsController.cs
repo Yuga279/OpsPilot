@@ -245,6 +245,11 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
                 case "environment":
                     if (!TryParseEnum<IncidentEnvironment>(property.Value, out var environment))
                         return BadRequest();
+                    // The risk level and action hash are bound to the environment (ADR 0025), so it cannot change
+                    // while a remediation plan is open or running.
+                    if (environment != incident.Environment && await HasRemediationInProgress(incident, cancellationToken))
+                        return RemediationHttp.Problem(this, 409, "remediation-in-progress",
+                            "The environment cannot change while a remediation is awaiting approval or running.");
                     AddFieldEvent(incident, "Environment", incident.Environment.ToString(), environment.ToString());
                     incident.Environment = environment;
                     changed = true;
@@ -428,6 +433,14 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         incident.Status == IncidentStatus.Investigating
         && await db.InvestigationTasks.AnyAsync(
             x => x.IncidentId == incident.Id && x.Status <= InvestigationTaskStatus.Running, cancellationToken);
+
+    private async Task<bool> HasRemediationInProgress(Incident incident, CancellationToken cancellationToken) =>
+        incident.Status is IncidentStatus.AwaitingApproval or IncidentStatus.Remediating or IncidentStatus.Verifying
+        || await db.RemediationPlans.AnyAsync(
+            x => x.IncidentId == incident.Id
+                 && (x.Status == RemediationPlanStatus.Requested || x.Status == RemediationPlanStatus.Proposed
+                     || x.Status == RemediationPlanStatus.Approved || x.Status == RemediationPlanStatus.Executing),
+            cancellationToken);
 
     private Guid? TenantId()
     {

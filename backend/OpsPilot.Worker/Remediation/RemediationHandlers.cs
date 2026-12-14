@@ -116,7 +116,7 @@ public sealed class ExecuteActionHandler(
                 return await SucceedAsync(db, action, plan, incident, recorded, correlationId, cancellationToken);
         }
 
-        if (Refusal(action, plan, approval, timeProvider.GetUtcNow()) is { } refusal)
+        if (Refusal(action, plan, approval, incident, timeProvider.GetUtcNow()) is { } refusal)
         {
             logger.LogWarning("Action {ActionId} was refused before applying: {Reason}", action.Id, refusal);
             return await FailAsync(db, action, plan, incident, "approval_invalid", refusal, "action.refused", correlationId, cancellationToken);
@@ -171,8 +171,11 @@ public sealed class ExecuteActionHandler(
     }
 
     /// <summary>The checks made immediately before applying (ADR 0026); null when the action may run.</summary>
-    internal static string? Refusal(AgentAction action, RemediationPlan plan, Approval approval, DateTimeOffset now)
+    internal static string? Refusal(AgentAction action, RemediationPlan plan, Approval approval, Incident incident, DateTimeOffset now)
     {
+        // Approval moves the incident to Remediating; any other status means the approved situation no longer holds.
+        if (incident.Status != IncidentStatus.Remediating)
+            return $"The incident is {incident.Status}, not Remediating.";
         if (approval.Status != ApprovalStatus.Approved)
             return $"The approval is {approval.Status}, not Approved.";
         if (approval.DecidedAtUtc is not { } decided || decided > approval.ExpiresAtUtc)

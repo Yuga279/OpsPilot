@@ -84,7 +84,8 @@ export function RequestRemediation({ incidentId, proposal, canRequest, attemptsE
   }
 
   const risk = policy.riskLevel
-  const blocked = !policy.allowed
+  // The policy shown was evaluated on the unedited proposal; an edited request is evaluated again by the server.
+  const blocked = !policy.allowed && changed.length === 0
   const approvalText = policy.requiresApproval
     ? (policy.justificationRequired || risk === 'R4'
       ? 'Needs approval. R4 actions need an approver justification note.'
@@ -96,9 +97,9 @@ export function RequestRemediation({ incidentId, proposal, canRequest, attemptsE
       <h4>{actionNames[action.actionType] ?? action.actionType} on {action.targetService}</h4>
       <p className="remediation-row"><RiskBadge level={risk} /><span>{approvalText}</span></p>
       <p className="remediation-muted">{action.rationale}</p>
-      {blocked && (
+      {!policy.allowed && (
         <div className="remediation-alert" role="alert">
-          Policy refuses this proposal.
+          Policy refuses this proposal{changed.length > 0 ? '. Your edited parameters will be checked again when you submit.' : '.'}
           {policy.violations.length > 0 && <ul className="remediation-list">{policy.violations.map(item => <li key={item}>{item}</li>)}</ul>}
         </div>
       )}
@@ -112,7 +113,7 @@ export function RequestRemediation({ incidentId, proposal, canRequest, attemptsE
       {canRequest && action.actionType === 'RollbackDeployment' && (
         <div className="remediation-field">
           <label htmlFor="rem-version">Roll back to version</label>
-          <input id="rem-version" type="text" maxLength={100} value={toVersion} aria-invalid={Boolean(fieldError)} onChange={e => { setToVersion(e.target.value); setFieldError('') }} />
+          <input id="rem-version" type="text" maxLength={50} value={toVersion} aria-invalid={Boolean(fieldError)} onChange={e => { setToVersion(e.target.value); setFieldError('') }} />
         </div>
       )}
       {fieldError && <small className="remediation-field-error" role="alert">{fieldError}</small>}

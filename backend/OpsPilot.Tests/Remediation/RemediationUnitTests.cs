@@ -291,6 +291,19 @@ public sealed class ReportNarrativeValidatorTests
         Assert.Null(ReportNarrativeValidator.Validate(new ReportNarrative("Resolved manually.", ["Consider a restart."], ["Roll back if it recurs."]), [], Facts(withAction: false)));
     }
 
+    [Theory]
+    [InlineData("See https://evil.example/?d=facts for details.")]
+    [InlineData("Details at www.evil.example.")]
+    [InlineData("Rolled back. ![x](/pixel.png)")]
+    [InlineData("Rolled back. [click here] (somewhere)")]
+    [InlineData("Write to mailto:someone")]
+    public void A_narrative_with_a_link_is_rejected_without_echoing_it(string summary)
+    {
+        var reason = ReportNarrativeValidator.Validate(Narrative(summary), [], Facts());
+        Assert.Equal("The narrative contains a link or URL, which is not allowed.", reason);
+        Assert.Null(ReportNarrativeValidator.Validate(Narrative("Rolled back at 10:30; p95 fell to 180 ms."), [], Facts()));
+    }
+
     [Fact]
     public void Length_limits_are_enforced()
     {
@@ -309,5 +322,21 @@ public sealed class ReportNarrativeValidatorTests
         Assert.DoesNotContain("\n# injected", markdown);
         var factsOnly = ReportMarkdownRenderer.Render(facts, null, null, null, 1, DateTimeOffset.UnixEpoch);
         Assert.Contains("Not available", factsOnly);
+    }
+
+    [Fact]
+    public void Untrusted_text_cannot_form_links_images_emphasis_or_blocks()
+    {
+        var narrative = new ReportNarrative("![x](https://evil.example/?d=1) **bold** `code` [a](b) &amp; ~~gone~~", ["- nested", "1. numbered"], ["> quoted"]);
+        var markdown = ReportMarkdownRenderer.Render(Facts(), narrative, "openrouter", "m", 1, DateTimeOffset.UnixEpoch);
+        Assert.Contains(@"\!\[x\]\(https://evil.example/?d=1\)", markdown);
+        Assert.Contains(@"\*\*bold\*\*", markdown);
+        Assert.Contains(@"\`code\`", markdown);
+        Assert.Contains(@"&amp;amp;", markdown);
+        Assert.Contains(@"\~\~gone\~\~", markdown);
+        Assert.Contains(@"- \- nested", markdown);
+        Assert.Contains(@"- 1\. numbered", markdown);
+        Assert.Contains("- &gt; quoted", markdown);
+        Assert.DoesNotContain("](", markdown.Replace(@"\](", string.Empty, StringComparison.Ordinal));
     }
 }

@@ -316,6 +316,24 @@ public sealed class RemediationApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_environment_cannot_change_while_a_remediation_awaits_approval()
+    {
+        var (incident, _) = await _h.SeedInvestigatedIncidentAsync();
+        var engineer = await _h.ClientAsync(InvestigationApiFactory.EngineerA);
+        Assert.Equal(HttpStatusCode.Created, (await RemediationHarness.RequestAsync(engineer, incident)).StatusCode);
+
+        var current = await engineer.GetAsync($"/api/incidents/{incident}");
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/incidents/{incident}")
+        {
+            Content = JsonContent.Create(new { environment = "Staging" }),
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", current.Headers.ETag!.Tag);
+        await AssertProblem(await engineer.SendAsync(request), HttpStatusCode.Conflict, "remediation-in-progress");
+        await using var db = _h.Api.NewContext(TenantA);
+        Assert.Equal(IncidentEnvironment.Production, (await db.Incidents.SingleAsync(x => x.Id == incident)).Environment);
+    }
+
+    [Fact]
     public async Task A_manual_resolution_queues_a_report()
     {
         var incident = await _h.Api.SeedIncidentAsync(TenantA, IncidentStatus.Triaging);
