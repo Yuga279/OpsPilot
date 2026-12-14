@@ -37,7 +37,7 @@
         "responses": {
           "200": { "description": "Incident updated" },
           "400": { "description": "Validation failed" },
-          "409": { "description": "Invalid status transition", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
+          "409": { "description": "invalid-transition (status change not allowed) or remediation-in-progress (environment change while a remediation is awaiting approval or running)", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
           "412": { "description": "Stale ETag" },
           "428": { "description": "If-Match required" },
           "404": { "description": "Missing or cross-tenant incident" }

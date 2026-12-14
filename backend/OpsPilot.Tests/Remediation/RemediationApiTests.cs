@@ -210,6 +210,10 @@ public sealed class RemediationApiTests : IAsyncLifetime
 
         _h.Clock.Advance(TimeSpan.FromMinutes(30));
         Assert.Equal(0, (await Json(await approver.GetAsync("/api/approvals"))).GetProperty("items").GetArrayLength());
+        // Before the expiry job runs, the overview already shows the plan and its approval as Expired.
+        var lapsed = (await Json(await approver.GetAsync($"/api/incidents/{incident2}/remediation"))).GetProperty("items")[0];
+        Assert.Equal("Expired", lapsed.GetProperty("plan").GetProperty("status").GetString());
+        Assert.Equal("Expired", lapsed.GetProperty("approval").GetProperty("status").GetString());
         await AssertProblem(await RemediationHarness.DecideAsync(approver, approvalId, "Approve", hash, "late"), HttpStatusCode.Conflict, "approval-expired");
         Assert.Equal(IncidentStatus.Triaging, (await IncidentAsync(incident)).Status);
 
@@ -313,6 +317,32 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Equal("Verification", report.GetProperty("trigger").GetString());
         Assert.Equal("Recovered", report.GetProperty("facts").GetProperty("verification").GetProperty("outcome").GetString());
         Assert.Contains("## Narrative (model-written)", report.GetProperty("markdown").GetString());
+    }
+
+    [Fact]
+    public async Task An_incident_that_was_in_production_keeps_the_production_risk_level()
+    {
+        // The environment was switched from Production to Staging before the investigation ran.
+        var (incident, _) = await _h.SeedInvestigatedIncidentAsync("ScaleDeployment", environment: IncidentEnvironment.Staging);
+        await using (var db = _h.Api.NewContext(TenantA))
+        {
+            db.IncidentEvents.Add(new IncidentEvent
+            {
+                Id = Guid.CreateVersion7(), TenantId = TenantA, IncidentId = incident, Type = IncidentEventType.FieldChanged,
+                ActorId = InvestigationApiFactory.EngineerA.ToString(), FieldName = "Environment",
+                FromValue = "Production", ToValue = "Staging", OccurredAtUtc = _h.Clock.GetUtcNow(),
+            });
+            await db.SaveChangesAsync();
+        }
+        var engineer = await _h.ClientAsync(InvestigationApiFactory.EngineerA);
+        var created = await RemediationHarness.RequestAsync(engineer, incident);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal("R3", (await Json(created)).GetProperty("plan").GetProperty("riskLevel").GetString());
+
+        // Without that history a Staging scale stays R2.
+        var (other, _) = await _h.SeedInvestigatedIncidentAsync("ScaleDeployment", environment: IncidentEnvironment.Staging);
+        var plain = await RemediationHarness.RequestAsync(engineer, other);
+        Assert.Equal("R2", (await Json(plain)).GetProperty("plan").GetProperty("riskLevel").GetString());
     }
 
     [Fact]

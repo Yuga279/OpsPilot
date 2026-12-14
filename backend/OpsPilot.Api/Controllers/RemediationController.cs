@@ -207,7 +207,7 @@ public sealed class RemediationController(
         var names = await RemediationHttp.NamesAsync(db, cancellationToken);
 
         var items = plans.Select(plan => new RemediationItemResponse(
-            RemediationMapper.ToResponse(plan, names),
+            RemediationMapper.ToResponse(plan, names, approvals.GetValueOrDefault(plan.Id), now),
             approvals.TryGetValue(plan.Id, out var approval)
                 ? RemediationMapper.ToResponse(approval, plan, incident, names, userId, isApprover, now)
                 : null,
@@ -281,8 +281,14 @@ public sealed class RemediationController(
                 SimulatedActionEffects.DeploymentHistory(engine.Scenario, proposal.TargetService, state))
             : null;
         var parameters = edits ?? proposal.Parameters.ToDictionary(x => x.Key, x => x.Value);
+        var productionName = IncidentEnvironment.Production.ToString();
+        var wasEverProduction = incident.Environment == IncidentEnvironment.Production
+            || await db.IncidentEvents.AnyAsync(
+                x => x.IncidentId == incident.Id && x.Type == IncidentEventType.FieldChanged && x.FieldName == "Environment"
+                     && (x.FromValue == productionName || x.ToValue == productionName),
+                cancellationToken);
         return RemediationPolicy.Evaluate(new PolicyInput(
-            proposal.ActionType, proposal.TargetService, incident.Environment, proposal.Environment, parameters, target));
+            proposal.ActionType, proposal.TargetService, incident.Environment, proposal.Environment, parameters, target, wasEverProduction));
     }
 
     private async Task<RemediationRequestResponse> RequestResponseAsync(

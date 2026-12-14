@@ -35,6 +35,9 @@ JSON on internal routes is `snake_case`; JSON on public routes is
 
 R2–R4 need one approval from an Approver (or Admin) who is not the
 requester. Approving an R4 action needs a comment (the justification note).
+An incident that was ever in Production (its current environment, or a
+recorded `Environment` change from or to Production) is rated in the
+Production column, so editing the environment first cannot lower the risk.
 The policy engine also refuses: an action outside the allowlist, a target
 service that is not in the tenant, an environment different from the
 incident's, unknown or missing parameters, and out-of-range values. Keys whose

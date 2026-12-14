@@ -14,7 +14,8 @@ public sealed record PolicyInput(
     IncidentEnvironment IncidentEnvironment,
     string? RequestedEnvironment,
     IReadOnlyDictionary<string, JsonElement> Parameters,
-    PolicyTarget? Target);
+    PolicyTarget? Target,
+    bool WasEverProduction = false);
 
 /// <param name="Parameters">The checked parameters (string and integer values), or empty when not allowed.</param>
 public sealed record PolicyDecision(
@@ -66,7 +67,10 @@ public static class RemediationPolicy
             return Denied(violations);
         }
 
-        var risk = RiskFor(input.ActionType, input.IncidentEnvironment)!.Value;
+        // An incident that was ever in Production is rated as Production, so editing the environment first
+        // cannot lower the risk level.
+        var riskEnvironment = input.WasEverProduction ? IncidentEnvironment.Production : input.IncidentEnvironment;
+        var risk = RiskFor(input.ActionType, riskEnvironment)!.Value;
         if (input.Target is null)
             violations.Add($"The target service '{Clip(input.TargetService)}' does not exist in this tenant.");
         if (input.RequestedEnvironment is not null

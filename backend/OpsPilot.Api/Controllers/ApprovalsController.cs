@@ -259,9 +259,10 @@ public sealed class ApprovalsController(
             }
         }
 
+        var now = timeProvider.GetUtcNow();
         return new ApprovalDetailResponse(
-            RemediationMapper.ToResponse(approval, plan, incident, names, RemediationHttp.UserId(User), RemediationHttp.IsApprover(User), timeProvider.GetUtcNow()),
-            RemediationMapper.ToResponse(plan, names),
+            RemediationMapper.ToResponse(approval, plan, incident, names, RemediationHttp.UserId(User), RemediationHttp.IsApprover(User), now),
+            RemediationMapper.ToResponse(plan, names, approval, now),
             new ApprovalIncidentResponse(incident.Id, incident.Number, incident.Title, incident.Status.ToString(), incident.Environment.ToString()),
             hypothesis, evidence,
             action is null ? null : RemediationMapper.ToResponse(action, verification));

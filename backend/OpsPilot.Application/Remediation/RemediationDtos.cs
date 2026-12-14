@@ -144,11 +144,17 @@ public static class RemediationMapper
     public static PolicyResponse ToResponse(PolicyDecision decision) =>
         new(decision.Allowed, decision.RiskLevel?.ToString(), decision.RequiresApproval, decision.JustificationRequired, decision.Violations);
 
-    public static PlanResponse ToResponse(RemediationPlan plan, IReadOnlyDictionary<Guid, string> names) =>
+    /// <param name="approval">When given with <paramref name="now"/>, a requested plan whose approval is past its
+    /// expiry is reported as Expired, matching the approval, before the expiry job runs.</param>
+    public static PlanResponse ToResponse(
+        RemediationPlan plan, IReadOnlyDictionary<Guid, string> names, Approval? approval = null, DateTimeOffset? now = null) =>
         new(plan.Id, plan.IncidentId, plan.SourceTaskId, plan.Version, plan.ActionType, plan.TargetService,
             plan.Environment.ToString(), ActionParameters.FromJson(plan.ParametersJson),
             ActionParameters.FromJson(plan.ProposedParametersJson), plan.RiskLevel.ToString(), plan.RequiresApproval,
-            plan.ActionHash, plan.Rationale, plan.HypothesisRank, plan.Justification, plan.Status.ToString(),
+            plan.ActionHash, plan.Rationale, plan.HypothesisRank, plan.Justification,
+            (plan.Status == RemediationPlanStatus.Requested && approval is not null && now is { } at && approval.IsExpiredAt(at)
+                ? RemediationPlanStatus.Expired
+                : plan.Status).ToString(),
             plan.RequestedByUserId, names.GetValueOrDefault(plan.RequestedByUserId), plan.CreatedAtUtc, plan.UpdatedAtUtc);
 
     /// <param name="now">Used to report a pending approval past its expiry as Expired before the worker job runs.</param>
