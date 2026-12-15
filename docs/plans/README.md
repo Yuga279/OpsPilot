@@ -112,9 +112,11 @@ scripts, and SQL-backed API/worker health checks are present, and the
 all-app launcher check has passed. The Pinecone embedding identity was
 reconciled on 2026-12-10: `gemini/gemini-embedding-2/768/v1` with its own
 768D cosine index, validated live (ADR 0004 follow-up). Provider cost and
-exact quota limits remain open. Phase 1.1 remains **in progress** until
-its remote CI gate passes. Phase 1.2 platform-core implementation is in
-progress. The decisions for Phases 1.2–6 are accepted as ADRs 0011–0030, and
+exact quota limits remain open; Agent Runtime model rate limits are
+recorded in ADR 0005 (2026-12-15). Phase 1.1 is **complete**: its CI gate
+passed on GitHub Actions on 2026-12-10. CI on `main` has not been triggered
+since `bf663021`; the trigger fix is on `feat/phase-5-approval-remediation`.
+Phase 1.2 platform-core implementation is in progress. The decisions for Phases 1.2–6 are accepted as ADRs 0011–0030, and
 the Phase 2 embedding identity is recorded as the ADR 0004 follow-up.
 
 See the [Phase 1 plan](./phase-1-foundation.md) for the external validation
@@ -128,3 +130,11 @@ current local-first implementation into sequenced deployment work. It makes
 the SQL Server-versus-D1 choice an explicit gate: retaining SQL Server
 semantics is the recommended first-release path, while a D1 target is a
 separate data-platform reimplementation rather than a configuration change.
+
+## Architecture remediation
+
+The [architecture remediation plan](./architecture-remediation.md) fixes the
+defects and design gaps found in the 2026-12-11 architecture review: CI and
+antiforgery bugs first, then use-case and aggregate boundaries in .NET, a
+shared Python package, provider strategies, and a single frontend HTTP
+client. It changes structure, not features.

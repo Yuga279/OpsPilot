@@ -6,6 +6,7 @@
   "logStartMinutesBeforeStart": 10,
   "requestsPerMinute": 600,
   "jitter": { "latencyFraction": 0.03, "errorFraction": 0.05, "poolPoints": 1.5, "waitingFraction": 0.07 },
+  "restartResidualProgress": 0.4,
   "latencyRatios": { "p50": 0.35, "p99": 1.6 },
   "services": [
     {
@@ -13,6 +14,7 @@
       "name": "Payment API",
       "initialState": { "deployedVersion": "2.4.0", "previousVersion": "2.3.1", "replicas": 3, "health": "Unhealthy", "scenarioDriver": true, "lastDeployedMinutesBeforeStart": 25 },
       "drivenBy": "payment-api",
+      "faultyVersion": "2.4.0",
       "baseline": { "p95Ms": 180, "errorPercent": 0.3, "poolPercent": 35, "waiting": 0 },
       "incident": { "p95Ms": 2400, "errorPercent": 18, "poolPercent": 100, "waiting": 42 },
       "poolMaxConnections": 100,

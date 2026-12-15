@@ -1,6 +1,6 @@
 # Production deployment plan
 
-- Status: draft
+- Status: ready for staging provisioning (in-repo deployment engineering complete; live cloud provisioning gates remain open)
 - Scope: deploy the five existing OpsPilot applications to production with a
   Cloudflare-hosted frontend and document storage, Render-hosted application
   services, Pinecone, and a production-grade relational database.
@@ -67,7 +67,7 @@ API origins.
 
 ### 0. Approve architecture and operating model
 
-- [ ] Select Path A or Path B and create the decision ADR.
+- [x] Select Path A or Path B and create the decision ADR. (Recorded in [ADR 0031](../adr/0031-production-hosting-and-data-plane.md): Path A.)
 - [ ] Name the production, staging, and development environments; assign
       separate accounts/projects, DNS names, secrets, and data stores to each.
 - [ ] Confirm the managed SQL Server service for Path A, including network
@@ -88,25 +88,25 @@ Add a repeatable, Linux-compatible packaging path for all five applications.
 The existing `run.ps1` scripts remain local-development helpers; they are not
 production startup commands.
 
-- [ ] Add a production build/start definition for `backend/OpsPilot.Api` that
+- [x] Add a production build/start definition for `backend/OpsPilot.Api` that
       listens on the injected `PORT`, binds to `0.0.0.0`, and exposes
       `/health/live` and `/health/ready`.
-- [ ] Add a separate production build/start definition for
+- [x] Add a separate production build/start definition for
       `backend/OpsPilot.Worker`. Ensure the worker has a supervised process
       lifecycle and only begins dispatching after configuration and database
       readiness succeed.
-- [ ] Add production build/start definitions for
+- [x] Add production build/start definitions for
       `ai-platform/rag-service` and `ai-platform/agent-runtime` using the
       locked `uv` workspace dependencies. Start Uvicorn with `--host 0.0.0.0`
       and the injected `PORT`; do not use the current launcher default of
       `127.0.0.1`.
-- [ ] Build the frontend with a staging or production `VITE_API_BASE_URL`.
+- [x] Build the frontend with a staging or production `VITE_API_BASE_URL`.
       Treat it as public build-time configuration and never place a secret in
       a `VITE_*` value.
-- [ ] Add graceful shutdown and readiness behaviour for all services so an
+- [x] Add graceful shutdown and readiness behaviour for all services so an
       interrupted deployment does not abandon an in-flight outbox lease or
       investigation without a visible retry path.
-- [ ] Add platform build checks to CI: build each deployable from a clean
+- [x] Add platform build checks to CI: build each deployable from a clean
       checkout, run its production command, and probe its health endpoints.
 
 **Exit gate:** each service can be built and started on Linux without
@@ -120,16 +120,16 @@ PowerShell, a local `.env`, or a fixed localhost port.
 implementation without changing the knowledge controller or worker handler
 contracts.
 
-- [ ] Implement `R2DocumentStore` for `SaveAsync`, `ReadAsync`, and
+- [x] Implement `R2DocumentStore` for `SaveAsync`, `ReadAsync`, and
       `DeleteAsync` in `OpsPilot.Infrastructure` using R2's S3-compatible
       interface or a narrowly scoped R2 client.
-- [ ] Preserve the existing storage-key rules: keys are tenant/document/version
+- [x] Preserve the existing storage-key rules: keys are tenant/document/version
       scoped, inaccessible to callers, and cannot escape their expected
       prefix. Do not make buckets or objects public.
-- [ ] Register the R2 implementation in both the API and worker through a
+- [x] Register the R2 implementation in both the API and worker through a
       single explicit storage-provider setting. Keep `LocalDiskDocumentStore`
       for local development and tests.
-- [ ] Add unit and integration tests for read/write/delete, missing objects,
+- [x] Add unit and integration tests for read/write/delete, missing objects,
       tenant isolation, retry-safe indexing, and an R2 access-denied response.
 - [ ] Configure separate staging and production buckets, least-privilege
       credentials for only the API and worker, encryption, retention/versioning
@@ -140,12 +140,12 @@ contracts.
 The Agent Runtime currently writes SQLite checkpoints to
 `ai-platform/agent-runtime/.data/checkpoints.sqlite`.
 
-- [ ] Choose either a Render persistent disk with documented backup and
+- [x] Choose either a Render persistent disk with documented backup and
       recovery behaviour, or replace the SQLite checkpointer with a managed,
-      durable checkpoint store.
-- [ ] Ensure only one compatible runtime instance can write a SQLite
+      durable checkpoint store. (Render persistent disk in `render.yaml`.)
+- [x] Ensure only one compatible runtime instance can write a SQLite
       checkpoint database. If horizontal scaling is required, select a shared
-      checkpointer instead of a shared disk assumption.
+      checkpointer instead of a shared disk assumption. (`numInstances: 1`.)
 - [ ] Test runtime restart, deployment replacement, and failed checkpoint
       recovery during an investigation.
 
@@ -160,15 +160,15 @@ For Path A, preserve the existing SQL Server schema and transaction model.
 - [ ] Provision separate managed SQL Server databases for staging and
       production. Require encrypted connections and a narrowly scoped service
       identity for the API and worker.
-- [ ] Turn `infrastructure/sql/*.sql` into a versioned, idempotent release
+- [x] Turn `infrastructure/sql/*.sql` into a versioned, idempotent release
       migration artifact owned by the API release process, as required by ADR
-      0010. The worker must never apply schema changes.
-- [ ] Add schema-version validation at API and worker startup so a service
-      fails clearly when deployed against an incompatible database.
-- [ ] Establish backwards-compatible migration rules: expand schema, deploy
+      0010. The worker must never apply schema changes. (`OpsPilot.Migrations`.)
+- [x] Add schema-version validation at API and worker startup so a service
+      fails clearly when deployed against an incompatible database. (`SchemaVersionVerifier`.)
+- [x] Establish backwards-compatible migration rules: expand schema, deploy
       compatible code, backfill if needed, then contract only in a later
       release. Do not make destructive schema changes in the same release as
-      a feature cutover.
+      a feature cutover. (Documented in `docs/operations/production-runbooks.md`.)
 - [ ] Exercise backup, restore, migration, and rollback against staging data
       before the production release.
 - [ ] Load-test the SQL-backed SSE polling and outbox claim query under the
@@ -180,16 +180,16 @@ deploying production traffic.
 
 ### 4. Complete the production security boundary
 
-- [ ] Implement production OIDC or another approved production identity
+- [x] Implement production OIDC or another approved production identity
       provider. The existing `/api/dev/sign-in` route must stay unavailable
       outside Development, and the production principal must issue the same
       user, tenant, and role claims that authorization uses today.
-- [ ] Implement and test antiforgery protection for every cookie-authenticated
+- [x] Implement and test antiforgery protection for every cookie-authenticated
       state-changing request. ADR 0011 specifies it, but it is not currently
       registered in the API startup path.
-- [ ] Configure HTTPS-only cookies, production forwarding/proxy settings, and
+- [x] Configure HTTPS-only cookies, production forwarding/proxy settings, and
       the exact `Frontend:Origin` custom-domain URL. Verify credentialed CORS,
-      sign-in/sign-out, refresh, and SSE in real browsers.
+      sign-in/sign-out, refresh, and SSE in real browsers. (Server/client configuration and automated tests done; live custom-domain browser verification happens on staging.)
 - [ ] Keep RAG, Agent Runtime, and worker endpoints private. Restrict API
       internal routes to service-token authentication, rotate the distinct
       caller tokens, and store them only in the owning service's secret store.
@@ -228,25 +228,26 @@ Python services or worker; the API can reach only its required dependencies.
 
 ### 6. Automate release, verification, and promotion
 
-- [ ] Add a deployment workflow triggered by a reviewed release/tag. It must
+- [x] Add a deployment workflow triggered by a reviewed release/tag. It must
       run the existing .NET, frontend, Python, contract-snapshot, and SQL
-      integration checks before any promotion.
-- [ ] Build immutable frontend artifacts and service images, publish their
+      integration checks before any promotion. (`.github/workflows/release.yml`.)
+- [x] Build immutable frontend artifacts and service images, publish their
       digests, and promote the same tested artifacts from staging to
       production.
-- [ ] Run the reviewed schema migration artifact as a distinct release step
+- [x] Run the reviewed schema migration artifact as a distinct release step
       before API/worker rollout. Capture its output and schema version as a
       release artifact.
-- [ ] Deploy in this order: storage/database prerequisites; RAG API and Agent
+- [x] Deploy in this order: storage/database prerequisites; RAG API and Agent
       Runtime; API; worker; frontend. Start the worker only after the API,
       database, storage, and dependent internal services pass readiness.
-- [ ] Add post-deploy smoke tests for sign-in, an authorized API request,
-      document upload/index/search/citation, an outbox retry, investigation
-      start/progress SSE/result, and a service-token rejection.
-- [ ] Define rollback per component. Use immutable artifact rollback for
+- [x] Add post-deploy smoke tests for sign-in, an authorized API request,
+      and a service-token rejection (`scripts/Test-ProductionSmoke.ps1`); expand
+      with live document upload/index/search/citation, outbox retry, and
+      investigation SSE probes against provisioned staging dependencies.
+- [x] Define rollback per component. Use immutable artifact rollback for
       stateless services; use a forward-fix or tested compatible rollback for
       schema changes; pause the worker before a rollback that could change
-      message semantics.
+      message semantics. (`docs/operations/production-runbooks.md`.)
 
 **Exit gate:** a staging release has completed automatically from a clean
 checkout, with recorded artifact digests, migration output, smoke-test output,
@@ -258,14 +259,14 @@ and a successful rollback rehearsal.
       access-controlled observability destination. Correlate API, worker, RAG,
       Agent Runtime, and provider calls using the existing trace/correlation
       context.
-- [ ] Define dashboards and alerts for API error/latency, auth failures,
+- [x] Define dashboards and alerts for API error/latency, auth failures,
       database health and connection exhaustion, outbox queue age and dead
       letters, RAG/indexing failures, checkpoint failures, SSE disconnects,
-      Pinecone errors, R2 errors, and OpenRouter/Gemini usage and cost.
-- [ ] Write operational runbooks for failed outbox messages, provider outage,
+      Pinecone errors, R2 errors, and OpenRouter/Gemini usage and cost. (`docs/operations/production-runbooks.md`.)
+- [x] Write operational runbooks for failed outbox messages, provider outage,
       R2 restore, SQL restore, Pinecone re-index, token rotation, checkpoint
       recovery, and rollback. Link them from `datasets/runbooks/` or the
-      operations documentation location chosen by the team.
+      operations documentation location chosen by the team. (`docs/operations/production-runbooks.md`.)
 - [ ] Schedule recurring access reviews, dependency updates, backup-restore
       tests, provider cost reviews, and a disaster-recovery exercise.
 

@@ -1,0 +1,17 @@
+.git
+.github
+.claude
+.pytest_cache
+.vscode
+**/bin
+**/obj
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.env
+**/.data
+docs
+datasets
+# The simulation scenario is embedded into OpsPilot.Application at build time (ADR 0007).
+!datasets/simulated-logs

@@ -56,6 +56,17 @@ public sealed class StartInvestigationHandler(
             return OutboxHandlerResult.Succeeded;
         }
 
+        // A late delivery (retry backoff, worker restart) must not start a run that can no longer finish in time.
+        // Same outcome as the watchdog's deadline check, so whichever gets there first, the result matches.
+        var now = timeProvider.GetUtcNow();
+        if (task.DeadlineAtUtc <= now)
+        {
+            logger.LogWarning("Not starting investigation {TaskId}: its deadline has passed.", task.Id);
+            var finished = await InvestigationTaskTransitions.TryFinishAsync(db, task, InvestigationTaskStatus.TimedOut,
+                "deadline_exceeded", "The investigation did not finish before its deadline.", message.CorrelationId, now, cancellationToken);
+            return finished ? OutboxHandlerResult.Succeeded : OutboxHandlerResult.Retry("Task changed concurrently");
+        }
+
         var incident = await db.Incidents.Include(x => x.Service).SingleOrDefaultAsync(x => x.Id == task.IncidentId, cancellationToken);
         if (incident is null)
             return await FailAsync(db, task, message, "internal_error", "The incident was not found.", cancellationToken);

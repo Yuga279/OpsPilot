@@ -87,6 +87,28 @@ public sealed class SqlOutboxStore(string connectionString)
         return messages;
     }
 
+    public Task<bool> ReleaseLeaseAsync(
+        OutboxDispatchMessage message,
+        string owner,
+        CancellationToken cancellationToken = default) =>
+        ExecuteOwnedUpdateAsync(
+            """
+            UPDATE messaging.OutboxMessages
+            SET Status = 0,
+                LockOwner = NULL,
+                LeaseExpiresAtUtc = NULL,
+                Attempts = CASE WHEN Attempts > 0 THEN Attempts - 1 ELSE 0 END
+            WHERE Id = @Id
+              AND Status = 1
+              AND LockOwner = @Owner
+              AND Attempts = @Attempts;
+            """,
+            message.Id,
+            owner,
+            cancellationToken,
+            addAdditionalParameters: command =>
+                command.Parameters.Add("@Attempts", SqlDbType.Int).Value = message.Attempts);
+
     public Task<bool> MarkSucceededAsync(Guid id, string owner, CancellationToken cancellationToken) =>
         ExecuteOwnedUpdateAsync(
             """

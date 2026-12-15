@@ -140,8 +140,10 @@ RAG ingestion, incident, investigation, approval, or remediation workflows.
 - [x] API and Worker expose shared liveness and SQL-readiness checks.
 - [x] API errors use ProblemDetails, configured frontend origin passes CORS,
   and the local HTTP profile emits no HTTPS-redirection warning.
-- [ ] `dotnet test`, frontend strict build/lint, Python tests, and locked
-  dependency checks pass locally and in CI.
+- [x] `dotnet test`, frontend strict build/lint, Python tests, and locked
+  dependency checks pass locally and in CI. GitHub Actions run
+  48571143378 on `main` at `0afb2537` (2026-12-10) passed the `dotnet`,
+  `python`, `frontend` and `outbox-integration` jobs.
 - [x] The all-app launcher and health verification continue to pass.
 - [x] Local SQL initialization accepts an explicit server/database and the
   API is the documented migration owner.
@@ -165,10 +167,25 @@ RAG ingestion, incident, investigation, approval, or remediation workflows.
 
 ## Status
 
-In progress. Locally verified: .NET solution tests and vulnerability scan,
-frontend lint/build on the pinned Node version, both Python test suites, lock
-consistency, CORS preflight, and all-app liveness/SQL readiness. A clean locked
-Agent Runtime sync could not download a PyPI artifact because the request timed
-out; its tests passed in the existing isolated environment. CI has not been
-run, so the combined CI acceptance gate remains open. External provider and
-Pinecone connectivity remain intentionally unverified.
+Complete. The combined CI gate passed on GitHub Actions on 2026-12-10 (run
+48571143378, `main` at `0afb2537`): .NET build, tests and contract snapshots;
+the locked Agent Runtime and RAG suites; the RAG evaluation and contract
+check; frontend `npm ci`, lint, tests and build; and the SQL Server
+integration tests.
+
+Re-verified locally on 2026-12-15 on `feat/phase-5-approval-remediation`:
+.NET 373 tests passed with SQL Server tests enabled; the locked Agent Runtime
+sync and tests (78 passed, 3 opt-in skipped), the RAG tests (83 passed, 2
+skipped), the RAG evaluation tests (13 passed) and the RAG contract check
+passed; frontend lint, 72 tests and both the development and OIDC builds
+passed on Node 26.14.0. The container build-and-probe job was not run
+locally because Docker is not installed.
+
+Known regression: `bf663021` changed the CI triggers on `main` to
+`branches: -main`, which matches no branch, so CI has not run on `main`
+since. `5c7f76af` restores `branches: [main]` but is not yet on `main`. Until
+it is merged, CI runs only for pull requests whose own workflow file has the
+fix.
+
+External provider connectivity was verified separately (Phase 2 for
+Pinecone and embeddings, Phase 4 for both Agent Runtime models).

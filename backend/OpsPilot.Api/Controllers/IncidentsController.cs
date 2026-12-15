@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using OpsPilot.Api.Authorization;
 using OpsPilot.Domain.Audit;
 using OpsPilot.Domain.Incidents;
+using OpsPilot.Domain.Remediation;
+using OpsPilot.Application.Remediation;
 using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Infrastructure.Persistence;
@@ -189,6 +191,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         var tenantId = TenantId();
         if (!tenantId.HasValue) return NotFound();
         var changed = false;
+        var manualResolution = false;
 
         foreach (var property in patch.EnumerateObject())
         {
@@ -242,6 +245,11 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
                 case "environment":
                     if (!TryParseEnum<IncidentEnvironment>(property.Value, out var environment))
                         return BadRequest();
+                    // The risk level and action hash are bound to the environment (ADR 0025), so it cannot change
+                    // while a remediation plan is open or running.
+                    if (environment != incident.Environment && await HasRemediationInProgress(incident, cancellationToken))
+                        return RemediationHttp.Problem(this, 409, "remediation-in-progress",
+                            "The environment cannot change while a remediation is awaiting approval or running.");
                     AddFieldEvent(incident, "Environment", incident.Environment.ToString(), environment.ToString());
                     incident.Environment = environment;
                     changed = true;
@@ -259,6 +267,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
                         incident.ResolutionNote = note;
                         incident.ManualResolution = true;
                         incident.ResolvedAtUtc = DateTimeOffset.UtcNow;
+                        manualResolution = true;
                     }
                     if (incident.Status == IncidentStatus.Triaging && oldStatus == IncidentStatus.Resolved)
                     {
@@ -319,7 +328,26 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         {
             audit.Write(tenantId.Value, AuditActorType.User, ActorId(), "incident.update",
                 "Incident", incident.Id.ToString(), CorrelationId(), new { incident.Status });
-            await db.SaveChangesAsync(cancellationToken);
+            if (manualResolution)
+            {
+                // ADR 0028: a manual resolution also produces a report.
+                var version = (await db.IncidentReports.Where(x => x.IncidentId == incident.Id).MaxAsync(x => (int?)x.Version, cancellationToken) ?? 0) + 1;
+                var (report, reportMessage) = RemediationLifecycle.QueueReport(tenantId.Value, incident.Id, version, ReportTrigger.ManualResolution, CorrelationId());
+                db.IncidentReports.Add(report);
+                db.OutboxMessages.Add(reportMessage);
+                audit.Write(tenantId.Value, AuditActorType.User, ActorId(), "report.requested", "IncidentReport", report.Id.ToString(), CorrelationId(),
+                    new { incidentId = incident.Id, report.Version, trigger = report.Trigger.ToString() });
+            }
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || InvestigationHttp.IsUniqueViolation(exception))
+            {
+                // Another writer (for example the verification worker resolving the incident and queueing its report)
+                // saved first; nothing of this update was stored. Same answer as a stale If-Match.
+                return StatusCode(412);
+            }
         }
 
         Response.Headers.ETag = ETag(incident.RowVersion);
@@ -414,6 +442,14 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         incident.Status == IncidentStatus.Investigating
         && await db.InvestigationTasks.AnyAsync(
             x => x.IncidentId == incident.Id && x.Status <= InvestigationTaskStatus.Running, cancellationToken);
+
+    private async Task<bool> HasRemediationInProgress(Incident incident, CancellationToken cancellationToken) =>
+        incident.Status is IncidentStatus.AwaitingApproval or IncidentStatus.Remediating or IncidentStatus.Verifying
+        || await db.RemediationPlans.AnyAsync(
+            x => x.IncidentId == incident.Id
+                 && (x.Status == RemediationPlanStatus.Requested || x.Status == RemediationPlanStatus.Proposed
+                     || x.Status == RemediationPlanStatus.Approved || x.Status == RemediationPlanStatus.Executing),
+            cancellationToken);
 
     private Guid? TenantId()
     {

@@ -42,3 +42,29 @@ Phase 4 (2026-12-10):
 - Live: the OpenRouter primary passes. The Gemini fallback
   (`gemini-3.1-flash-lite`) returned `503 UNAVAILABLE` (high demand) on every
   attempt on 2026-12-10, so its live structured output is not yet confirmed.
+
+Phase 4 follow-up (2026-12-15):
+
+- Live: the Gemini fallback (`gemini-3.1-flash-lite`) returns schema-valid
+  output with `function_calling`. A new opt-in live test forces the real
+  fallback path: OpenRouter is pointed at a closed local port, the connection
+  error counts as transient, and the wrapper answers from Gemini with the
+  same schema and `fallback=True`. All three tests in
+  `agent-runtime/tests/test_live_models.py` passed with
+  `OPSPILOT_LIVE_AGENT_TESTS=1`.
+- Rate limits, recorded 2026-12-15:
+  - OpenRouter, `openai/gpt-4o-mini` (a paid model): OpenRouter sets no rate
+    limit for paid models. Limits come from the upstream provider, and
+    OpenRouter itself returns 429 only for very large bursts. The key has no
+    credit limit (`limit: null`) and had used $0.063 in total. The `:free`
+    model variants, which we do not use, are capped at 20 requests per minute
+    and 50 per day for this account.
+  - Gemini, `gemini-3.1-flash-lite`: Google does not publish free-tier limits,
+    and the API does not report them. Third-party measurements for the free
+    tier are 15 requests per minute, 250,000 input tokens per minute, and 500
+    requests per day. These are not confirmed for this project; the project's
+    quota page in Google AI Studio is authoritative.
+  - Effect: a run makes at most 8 model calls. If every call falls back, the
+    measured Gemini limits allow one run at a time and about 60 such runs a
+    day. That is enough for a fallback in local development, but not as a
+    primary model.

@@ -151,7 +151,7 @@ public sealed class InternalTasksController(
                 ? []
                 : await db.KnowledgeChunks.AsNoTracking().Where(c => cited.Contains(c.Id)).ToDictionaryAsync(c => c.Id, StringComparer.Ordinal, cancellationToken);
             var evidenceIds = (await db.IncidentEvidenceItems.AsNoTracking()
-                .Where(x => x.TaskId == task.Id && x.Kind != EvidenceKind.KnowledgeReference)
+                .Where(x => x.TaskId == task.Id && x.Kind < EvidenceKind.KnowledgeReference)
                 .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet();
             var serviceKeys = (await db.IncidentServices.AsNoTracking().Select(x => x.Key).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
             validated = InvestigationResultValidator.Validate(result, evidenceIds, chunks.Keys.ToHashSet(StringComparer.Ordinal), serviceKeys);

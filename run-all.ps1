@@ -114,6 +114,14 @@ finally {
     Pop-Location
 }
 
+# Apply pending schema migrations using the API's connection string. Runs in a child process so the
+# API's .env values do not leak into this session and from there into the other applications' windows.
+Write-Host 'Applying database schema migrations...'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repositoryRoot 'scripts\Invoke-Migrations.ps1') -NoBuild
+if ($LASTEXITCODE -ne 0) {
+    throw "Database migration failed (exit code $LASTEXITCODE). Check that SQL Server is running and ConnectionStrings__Default in backend\OpsPilot.Api\.env is correct."
+}
+
 foreach ($app in $apps) {
     $appDirectory = Join-Path $repositoryRoot $app.Directory
     $scriptPath = Join-Path $appDirectory $app.Script

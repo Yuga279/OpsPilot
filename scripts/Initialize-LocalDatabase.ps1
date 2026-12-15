@@ -14,15 +14,10 @@ if ($LASTEXITCODE -ne 0) {
     throw "Failed to initialize database '$Database' on server '$Server'."
 }
 
-# Apply every migration script in order; each script is idempotent.
-$migrations = Get-ChildItem -Path (Join-Path $PSScriptRoot "..\infrastructure\sql") -Filter '*.sql' |
-    Sort-Object Name
-foreach ($migration in $migrations) {
-    # -I turns on QUOTED_IDENTIFIER, which filtered indexes require.
-    & $sqlcmd.Source -S $Server -d $Database -E -b -I -i $migration.FullName
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to apply schema migration '$($migration.Name)' to database '$Database'."
-    }
+$connectionString = "Server=$Server;Database=$Database;Integrated Security=True;TrustServerCertificate=True;Encrypt=True"
+& dotnet run --project (Join-Path $PSScriptRoot "..\backend\OpsPilot.Migrations\OpsPilot.Migrations.csproj") -- --connection $connectionString
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to apply schema migrations to database '$Database'."
 }
 
 Write-Output "Database '$Database' is ready on server '$Server'."

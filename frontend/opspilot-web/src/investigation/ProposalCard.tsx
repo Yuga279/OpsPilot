@@ -39,7 +39,7 @@ export function ProposalCard({ proposal, rejected }: { proposal: ProposalRespons
           </dl>
           <h5>Rationale</h5>
           <p>{proposal.rationale}</p>
-          <p className="investigation-notice">This proposal is read-only. Approval and execution arrive in Phase 5; nothing has been or will be run from here.</p>
+          <p className="investigation-muted">This card is read-only. Request remediation from the Remediation section below.</p>
         </article>
       )}
     </div>

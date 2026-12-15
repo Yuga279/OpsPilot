@@ -36,7 +36,7 @@ public sealed class InternalSimulationController(
             return InvestigationHttp.InternalError(400, "invalid_request", "service and operation are required.");
 
         if (!char.IsLetter(body.Operation[0]) || !Enum.TryParse<EvidenceKind>(body.Operation, ignoreCase: false, out var operation)
-            || !Enum.IsDefined(operation) || operation == EvidenceKind.KnowledgeReference)
+            || !Enum.IsDefined(operation) || operation >= EvidenceKind.KnowledgeReference)
             return InvestigationHttp.InternalError(400, "unknown_operation", $"Unknown operation '{Truncate(body.Operation)}'.");
         var window = body.WindowMinutes ?? DefaultWindowMinutes;
         if (window is < MinWindowMinutes or > MaxWindowMinutes)

@@ -12,6 +12,8 @@ public sealed class ScenarioDefinition
     public int RampMinutesBeforeStart { get; set; } = 25;
     public int LogStartMinutesBeforeStart { get; set; } = 10;
     public int RequestsPerMinute { get; set; } = 600;
+    /// <summary>After a simulated restart the leak ramp restarts at this fraction of its incident level (ADR 0026).</summary>
+    public double RestartResidualProgress { get; set; } = 0.4;
     public JitterSettings Jitter { get; set; } = new();
     public LatencyRatios LatencyRatios { get; set; } = new();
     public List<ScenarioService> Services { get; set; } = [];
@@ -68,6 +70,8 @@ public sealed class ScenarioService
     public ScenarioInitialState InitialState { get; set; } = new();
     /// <summary>The service whose scenario start drives this service's curves, or null when it stays at baseline.</summary>
     public string? DrivenBy { get; set; }
+    /// <summary>The version that carries the fault; rolling the driver back to any other version removes it.</summary>
+    public string? FaultyVersion { get; set; }
     public ScenarioLevels Baseline { get; set; } = new();
     public ScenarioLevels Incident { get; set; } = new();
     public int PoolMaxConnections { get; set; } = 100;

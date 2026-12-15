@@ -1,3 +1,4 @@
+import { apiFetch } from '../api/client'
 import { env } from '../config/env'
 import type { EvidenceResponse, HypothesisResponse, InvestigationEventResponse, TaskResponse } from './types'
 
@@ -16,7 +17,7 @@ export class InvestigationApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit | undefined, fallback: string): Promise<T> {
-  const response = await fetch(`${env.apiBaseUrl}${path}`, { credentials: 'include', ...init })
+  const response = await apiFetch(path, init)
   if (!response.ok) {
     const body = await response.text().catch(() => '')
     throw new InvestigationApiError(response.status, `${fallback} (HTTP ${response.status}).`, body)

@@ -2,7 +2,9 @@
 
 OpsPilot has five independently runnable applications. Each has its own
 environment template, local `.env`, launch command, and deployable runtime.
-Production hosting remains undecided.
+Production hosting follows [ADR 0031](../adr/0031-production-hosting-and-data-plane.md)
+(Path A: Cloudflare static frontend and R2 storage, Render public API and
+private worker/RAG/Agent Runtime services, Pinecone, and managed SQL Server).
 
 | Deployable | Responsibilities | Configuration belongs to |
 |---|---|---|

@@ -1,6 +1,7 @@
 import './App.css'
 import * as React from 'react'
 import { env } from './config/env'
+import { api, clearAntiforgeryToken } from './api/client'
 import type { Me } from './api/types'
 import { DashboardPage } from './dashboard/DashboardPage'
 import { IncidentListPage } from './incidents/IncidentListPage'
@@ -9,6 +10,10 @@ import { IncidentDetailPage } from './incidents/IncidentDetailPage'
 import { KnowledgePage } from './knowledge/KnowledgePage'
 import { DocumentDetailPage } from './knowledge/DocumentDetailPage'
 import { SearchPage } from './knowledge/SearchPage'
+import { ApprovalPage } from './remediation/ApprovalPage'
+import { ApprovalsInboxPage } from './remediation/ApprovalsInboxPage'
+import { AuditPage } from './remediation/AuditPage'
+import { ReportPage } from './remediation/ReportPage'
 import { defaultHash, parseRoute, sectionOf, titleOf, useHash } from './routing'
 import type { Route, Section } from './routing'
 
@@ -24,7 +29,7 @@ const navigation: { section: Section; href: string; label: string; soon?: boolea
   { section: 'incidents', href: '#incidents', label: 'Incidents' },
   { section: 'knowledge', href: '#knowledge', label: 'Knowledge' },
   { section: 'search', href: '#search', label: 'Search' },
-  { section: 'approvals', href: '#approvals', label: 'Approvals', soon: true },
+  { section: 'approvals', href: '#approvals', label: 'Approvals' },
   { section: 'audit', href: '#audit', label: 'Audit', soon: true },
 ]
 
@@ -94,14 +99,19 @@ function App() {
   async function signOut() {
     setSigningOut(true)
     try {
-      await fetch(`${env.apiBaseUrl}/api/auth/sign-out`, { method: 'POST', credentials: 'include' })
+      await api<void>('/api/auth/sign-out', { method: 'POST' })
     } catch {
       // The session cookie is cleared server-side when reachable; locally we still return to sign-in.
     } finally {
+      clearAntiforgeryToken()
       setSigningOut(false)
       setMe(null)
       window.location.hash = ''
     }
+  }
+
+  function signInWithOidc() {
+    window.location.assign(`${env.apiBaseUrl}/api/auth/sign-in`)
   }
 
   return (
@@ -114,7 +124,7 @@ function App() {
             <span className="brand-copy"><strong>OpsPilot</strong><small>Operations workspace</small></span>
           </a>
           <div className="header-right">
-            <span className="environment"><span className="environment-dot" aria-hidden="true" />Local environment</span>
+            <span className="environment"><span className="environment-dot" aria-hidden="true" />{env.authMode === 'development' ? 'Local environment' : 'Production environment'}</span>
             {me && <div className="user-chip">
               <span className="user-avatar" aria-hidden="true">{me.displayName.slice(0, 1).toUpperCase()}</span>
               <span className="user-copy"><strong>{me.displayName}</strong><small>{me.role}</small></span>
@@ -140,7 +150,7 @@ function App() {
             <p className="eyebrow">CONNECTION ISSUE</p><h1>OpsPilot is temporarily unavailable</h1><p>{error}</p>
             <button className="primary-button" type="button" onClick={retryConnection}>Retry connection</button>
           </section>
-        ) : !me ? (
+        ) : !me && env.authMode === 'development' ? (
           <section className="welcome" aria-labelledby="welcome-title">
             <div className="welcome-copy">
               <p className="eyebrow"><span className="eyebrow-mark" />Development workspace</p>
@@ -161,6 +171,18 @@ function App() {
               </div>
             </div>
           </section>
+        ) : !me ? (
+          <section className="welcome" aria-labelledby="welcome-title">
+            <div className="welcome-copy">
+              <p className="eyebrow"><span className="eyebrow-mark" />OpsPilot workspace</p>
+              <h1 id="welcome-title">Operational clarity, from the first signal.</h1>
+              <p className="intro">Sign in with your organization account to continue to OpsPilot.</p>
+            </div>
+            <div className="signin-card">
+              <div><p className="eyebrow">GET STARTED</p><h2>Sign in to OpsPilot</h2><p>Your organization account determines your tenant and role permissions.</p></div>
+              <button type="button" className="primary-button" onClick={signInWithOidc}>Sign in</button>
+            </div>
+          </section>
         ) : (
           <RouteView route={route} me={me} />
         )}
@@ -178,7 +200,10 @@ function RouteView({ route, me }: { route: Route; me: Me }) {
     case 'knowledge': return <KnowledgePage role={me.role} />
     case 'document': return <DocumentDetailPage id={route.id} role={me.role} />
     case 'search': return <SearchPage />
-    case 'approvals': return <ComingSoon title="Approvals" description="Review and approve proposed remediations before they run. This area is planned for a later release." />
+    case 'approvals': return <ApprovalsInboxPage me={me} />
+    case 'approval': return <ApprovalPage me={me} id={route.id} />
+    case 'incident-report': return <ReportPage id={route.id} />
+    case 'incident-audit': return <AuditPage me={me} id={route.id} />
     case 'audit': return <ComingSoon title="Audit" description="Trace every action taken in your workspace. This area is planned for a later release." />
     case 'not-found': return <NotFound />
   }
