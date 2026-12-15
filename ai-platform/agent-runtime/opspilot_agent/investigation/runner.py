@@ -13,6 +13,7 @@ Choices that the .NET side relies on (see also the module docstring in clients):
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,7 +36,8 @@ from opspilot_agent.investigation.graph import InvestigationRun, build_graph, bu
 from opspilot_agent.investigation.models import GraphState, InvestigationRequest
 from opspilot_agent.investigation.prompts import PromptSet, load_prompts
 from opspilot_agent.investigation.validation import sanitize_hypotheses
-from opspilot_agent.model_provider import create_chat_model
+from opspilot_agent.metrics import AgentMetrics
+from opspilot_agent.model_provider import attach_observer, create_chat_model
 from opspilot_agent.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -60,7 +62,9 @@ class InvestigationRunner:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         retry_delays: dict[str, tuple[float, ...]] | None = None,
         prompts: PromptSet | None = None,
+        metrics: AgentMetrics | None = None,
     ) -> None:
+        self.metrics = metrics or AgentMetrics()
         self._settings_provider = settings_provider
         self._model_factory = model_factory
         self._transport = transport
@@ -175,6 +179,7 @@ class InvestigationRunner:
         assert self._http is not None
         if self._model is None:
             self._model = self._model_factory(configuration)
+            attach_observer(self._model, self.metrics)
         task_id = str(request.task_id)
         delays = self._retry_delays
         dotnet = DotnetClient(
@@ -208,6 +213,7 @@ class InvestigationRunner:
             clock=self._clock,
             llm_node_timeout_seconds=configuration.llm_node_timeout_seconds,
             sleep=self._sleep,
+            metrics=self.metrics,
         )
         run.tenant_id = context.tenant_id
         return run
@@ -224,6 +230,8 @@ class InvestigationRunner:
         finished: bool,
     ) -> None:
         task_id = str(request.task_id)
+        started = time.perf_counter()
+        outcome: str | None = "failed"  # None: stopped by shutdown, which is not a finished run
         try:
             if not finished:
                 remaining = (request.deadline_utc - self._clock()).total_seconds()
@@ -241,19 +249,24 @@ class InvestigationRunner:
             state = (await graph.aget_state(config)).values
             body = await self._final_body(run, state)
             await self._post_result(run, task_id, body)
+            outcome = "succeeded"
         except RunCancelled:
+            outcome = "cancelled"
             await self._post_terminal(run, graph, config, task_id, "Cancelled", None, None)
         except InvestigationFailed as error:
+            outcome = "timed_out" if error.code == "deadline_exceeded" else "failed"
             await self._post_terminal(run, graph, config, task_id, "Failed", error.code, error.message)
         except GraphRecursionError:
             await self._post_terminal(
                 run, graph, config, task_id, "Failed", "limit_exceeded", "The graph recursion limit was reached."
             )
         except TaskInactive:
+            outcome = "cancelled"
             logger.info("Task %s is no longer active; stopping the run.", task_id)
         except CallbackUnavailable as error:
             logger.error("Task %s: .NET callbacks are unavailable (%s); keeping the checkpoint.", task_id, error)
         except asyncio.CancelledError:
+            outcome = None
             logger.info("Task %s run cancelled by shutdown; the checkpoint is kept.", task_id)
             raise
         except Exception as error:
@@ -261,6 +274,9 @@ class InvestigationRunner:
             await self._post_terminal(
                 run, graph, config, task_id, "Failed", "internal_error", f"Unexpected {type(error).__name__}."
             )
+        finally:
+            if outcome is not None:
+                self.metrics.observe_investigation(outcome, time.perf_counter() - started)
 
     async def _final_body(self, run: InvestigationRun, state: GraphState) -> dict[str, Any]:
         """ADR 0024 validation immediately before sending (idempotent after the node-level pass)."""

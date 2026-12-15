@@ -66,6 +66,7 @@ public sealed class RagClientTests
         Assert.False(exception.Retryable);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Theory]
     [InlineData(422, """{"error":{"code":"encrypted_pdf","message":"Encrypted.","retryable":false}}""", "encrypted_pdf", false)]
     [InlineData(429, """{"error":{"code":"provider_rate_limited","message":"Slow down.","retryable":true}}""", "provider_rate_limited", true)]
@@ -83,6 +84,7 @@ public sealed class RagClientTests
         Assert.Equal((code, retryable, status), (exception.Code, exception.Retryable, exception.StatusCode));
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Network_failures_and_timeouts_are_retryable()
     {

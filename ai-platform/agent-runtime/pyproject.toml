@@ -13,6 +13,11 @@ dependencies = [
     "langgraph>=1.0,<2.0",
     "langgraph-checkpoint-sqlite>=3.0,<4.0",
     "langchain-openrouter>=0.3,<0.4",
+    "opentelemetry-exporter-otlp>=1.30,<2.0",
+    "opentelemetry-instrumentation-fastapi>=0.51b0,<1.0",
+    "opentelemetry-instrumentation-httpx>=0.51b0,<1.0",
+    "opentelemetry-sdk>=1.30,<2.0",
+    "prometheus-client>=0.21,<1.0",
     "pydantic-settings>=2.7,<3.0",
     "uvicorn[standard]>=0.34,<1.0",
 ]

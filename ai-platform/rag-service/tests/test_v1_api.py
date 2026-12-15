@@ -121,6 +121,7 @@ def test_index_returns_a_deterministic_chunk_manifest() -> None:
     assert body["chunks"][1]["page"] is None
 
 
+@pytest.mark.failure_injection
 def test_a_retried_index_call_leaves_exactly_one_vector_per_chunk() -> None:
     harness = Harness()
     document_id = str(uuid.uuid4())
@@ -156,6 +157,7 @@ def test_pdf_chunks_carry_page_numbers() -> None:
     assert [chunk["page"] for chunk in response.json()["chunks"]] == [1, 2]
 
 
+@pytest.mark.failure_injection
 @pytest.mark.parametrize(
     ("kwargs", "status", "code"),
     [
@@ -185,6 +187,7 @@ def test_oversized_documents_are_rejected() -> None:
     assert response.json()["error"]["code"] == "file_too_large"
 
 
+@pytest.mark.failure_injection
 def test_provider_rate_limit_is_retryable() -> None:
     class RateLimited(HashingEmbedder):
         async def embed(self, texts, *, input_type):
@@ -216,6 +219,7 @@ def test_a_dimension_mismatch_refuses_indexing_and_search() -> None:
     assert harness.store.namespaces == {}
 
 
+@pytest.mark.failure_injection
 def test_an_unreachable_index_is_retryable() -> None:
     async def unreachable(_: Settings) -> None:
         raise PineconeIndexValidationError("unreachable", transient=True)
@@ -237,6 +241,7 @@ def test_a_permanent_index_describe_failure_is_not_reported_as_a_dimension_misma
     assert response.json()["error"]["retryable"] is False
 
 
+@pytest.mark.failure_injection
 def test_a_failed_upsert_removes_the_vectors_already_written() -> None:
     class FailsAfterFirstBatch(InMemoryVectorStore):
         async def upsert(self, namespace, records):

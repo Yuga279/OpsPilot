@@ -145,6 +145,7 @@ public sealed class InternalApiTests : IAsyncLifetime
         Assert.Equal(EvidenceKind.DbPool, row.Kind);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_repeated_evidence_request_returns_the_same_id_and_a_different_request_a_new_one()
     {
@@ -289,6 +290,7 @@ public sealed class InternalApiTests : IAsyncLifetime
         Assert.Contains("openrouter", stored.PayloadJson);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_duplicate_sequence_is_stored_once()
     {
@@ -494,6 +496,7 @@ public sealed class InternalApiTests : IAsyncLifetime
         Assert.Single(await db.RootCauseHypotheses.ToListAsync());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_repeated_result_for_a_finished_task_changes_nothing()
     {
@@ -519,6 +522,7 @@ public sealed class InternalApiTests : IAsyncLifetime
         Assert.Equal(InvestigationTaskStatus.Succeeded, (await db.InvestigationTasks.SingleAsync()).Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_failed_result_fails_the_task_and_the_incident()
     {

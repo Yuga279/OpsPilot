@@ -47,10 +47,15 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         DateTimeOffset UpdatedAtUtc,
         IReadOnlyList<IncidentStatus> ManualTransitions);
 
+    public sealed record IncidentEventPage(IReadOnlyList<IncidentEvent> Items, int Page, int PageSize, int Total);
+
     public sealed record IncidentListResponse(IReadOnlyList<IncidentResponse> Items, int Page, int PageSize, int Total);
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.Engineer)]
+    [ProducesResponseType<IncidentResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Create(CreateIncidentRequest request, CancellationToken cancellationToken)
     {
         var tenantId = TenantId();
@@ -122,6 +127,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
 
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<IncidentListResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IncidentListResponse>> List(
         [FromQuery] IncidentStatus? status,
         [FromQuery] IncidentSeverity? severity,
@@ -164,6 +170,8 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<IncidentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
     {
         var incident = await db.Incidents.Include(x => x.Service).Include(x => x.Assignee)
@@ -175,6 +183,12 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
 
     [HttpPatch("{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Engineer)]
+    [ProducesResponseType<IncidentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status412PreconditionFailed)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status428PreconditionRequired)]
     public async Task<IActionResult> Patch(Guid id, [FromBody] JsonElement patch, CancellationToken cancellationToken)
     {
         if (patch.ValueKind != JsonValueKind.Object)
@@ -356,6 +370,8 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
 
     [HttpGet("{id:guid}/events")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<IncidentEventPage>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Events(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
     {
         if (!await db.Incidents.AnyAsync(x => x.Id == id, cancellationToken))
@@ -365,7 +381,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         var query = db.IncidentEvents.Where(x => x.IncidentId == id).OrderByDescending(x => x.OccurredAtUtc);
         var total = await query.CountAsync(cancellationToken);
         var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
-        return Ok(new { Items = items, Page = page, PageSize = pageSize, Total = total });
+        return Ok(new IncidentEventPage(items, page, pageSize, total));
     }
 
     private void AddFieldEvent(Incident incident, string field, string? from, string? to)

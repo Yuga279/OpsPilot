@@ -5,10 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The simulation scenario lives with the datasets and is embedded at build time (ADR 0007). -->
-    <EmbeddedResource Include="..\..\datasets\simulated-logs\payment-db-pool-exhaustion.json"
-                      LogicalName="payment-db-pool-exhaustion.json"
-                      Link="Simulation\payment-db-pool-exhaustion.json" />
+    <!-- The simulation scenarios live with the datasets and are embedded at build time (ADR 0007). -->
+    <EmbeddedResource Include="..\..\datasets\simulated-logs\*.json"
+                      LogicalName="%(Filename)%(Extension)"
+                      Link="Simulation\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

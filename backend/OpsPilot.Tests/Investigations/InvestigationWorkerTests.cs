@@ -114,6 +114,7 @@ public sealed class InvestigationWorkerTests
         Assert.Equal(IncidentStatus.Investigating, incident.Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task The_task_is_saved_as_dispatched_before_the_runtime_is_called()
     {
@@ -133,6 +134,7 @@ public sealed class InvestigationWorkerTests
         Assert.Equal(InvestigationTaskStatus.Dispatched, statusDuringCall);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Redelivery_and_cancelled_or_missing_tasks_do_not_call_the_runtime()
     {
@@ -149,6 +151,7 @@ public sealed class InvestigationWorkerTests
         Assert.Single(_agent.Calls);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_transient_runtime_failure_retries_and_leaves_the_task_queued()
     {
@@ -163,6 +166,7 @@ public sealed class InvestigationWorkerTests
         Assert.Equal(IncidentStatus.Investigating, incident.Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_task_past_its_deadline_is_timed_out_without_calling_the_runtime()
     {
@@ -180,6 +184,7 @@ public sealed class InvestigationWorkerTests
         Assert.Equal(IncidentStatus.Failed, incident.Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_rejection_fails_the_task_with_agent_rejected_and_the_incident()
     {
@@ -198,6 +203,7 @@ public sealed class InvestigationWorkerTests
         Assert.Contains(await db.IncidentEvents.ToListAsync(), e => e.ToValue == "Failed");
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_transient_failure_on_the_final_attempt_fails_the_task_with_agent_unreachable()
     {
@@ -223,6 +229,7 @@ public sealed class InvestigationWorkerTests
 
     // ----- watchdog -----
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_silent_task_is_requeued_once_then_timed_out()
     {
@@ -267,6 +274,7 @@ public sealed class InvestigationWorkerTests
         Assert.Single(await verify.OutboxMessages.ToListAsync());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_dispatched_task_that_never_reported_is_measured_from_its_dispatch_time()
     {
@@ -278,6 +286,7 @@ public sealed class InvestigationWorkerTests
         Assert.Equal(InvestigationTaskStatus.Queued, (await ReadAsync(TenantA, incidentId, taskId)).Task.Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_task_past_its_deadline_is_timed_out_even_when_it_is_still_reporting()
     {
@@ -297,6 +306,7 @@ public sealed class InvestigationWorkerTests
         Assert.Equal(IncidentStatus.Failed, incident.Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_queued_task_past_its_deadline_is_timed_out_but_a_fresh_queued_task_is_left_alone()
     {
@@ -344,6 +354,7 @@ public sealed class InvestigationWorkerTests
             Assert.All(await dbB.AuditEvents.ToListAsync(), audit => Assert.Equal(TenantB, audit.TenantId));
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Finished_tasks_are_ignored_by_the_watchdog()
     {
@@ -400,6 +411,7 @@ public sealed class AgentRuntimeClientTests
         Assert.Equal(10, body.GetProperty("limits").GetProperty("evidence_call_timeout_seconds").GetInt32());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Theory]
     [InlineData(408, true)]
     [InlineData(429, true)]
@@ -420,6 +432,7 @@ public sealed class AgentRuntimeClientTests
         Assert.Equal(status, exception.StatusCode);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Transport_errors_and_missing_configuration_are_retryable()
     {
@@ -430,6 +443,7 @@ public sealed class AgentRuntimeClientTests
         Assert.True((await Assert.ThrowsAsync<AgentRuntimeException>(() => unconfigured.StartInvestigationAsync(Context, Request(), CancellationToken.None))).Retryable);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_response_for_another_task_is_retryable_because_redispatch_is_idempotent()
     {
@@ -440,6 +454,7 @@ public sealed class AgentRuntimeClientTests
         Assert.True(exception.Retryable);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_2xx_with_an_unreadable_body_is_retryable_because_the_run_has_started()
     {

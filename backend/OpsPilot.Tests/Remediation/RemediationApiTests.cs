@@ -70,6 +70,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.NotEqual(Guid.Empty, approvalId);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Request_validation_roles_isolation_and_idempotency()
     {
@@ -106,6 +107,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         await AssertProblem(await RemediationHarness.RequestAsync(engineer, bare), HttpStatusCode.Conflict, "no-proposal");
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Parameter_edits_create_a_new_version_that_supersedes_the_open_approval()
     {
@@ -131,6 +133,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Equal("R3", overview.GetProperty("proposal").GetProperty("policy").GetProperty("riskLevel").GetString());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Separation_of_duties_roles_justification_and_one_execution_per_approval()
     {
@@ -141,7 +144,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         await AssertProblem(await RemediationHarness.DecideAsync(requester, approvalId, "Approve", hash, "ok"), HttpStatusCode.Forbidden, "requester-cannot-decide");
         Assert.Equal(HttpStatusCode.Forbidden, (await RemediationHarness.DecideAsync(await _h.ClientAsync(InvestigationApiFactory.EngineerA), approvalId, "Approve", hash, "ok")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await RemediationHarness.DecideAsync(await _h.ClientAsync(InvestigationApiFactory.ViewerA), approvalId, "Approve", hash, "ok")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await RemediationHarness.DecideAsync(await _h.ClientAsync(InvestigationApiFactory.AdminB), approvalId, "Approve", hash, "ok")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await RemediationHarness.DecideAsync(await _h.ClientAsync(InvestigationApiFactory.ApproverB), approvalId, "Approve", hash, "ok")).StatusCode);
 
         var approver = await _h.ClientAsync(InvestigationApiFactory.ApproverA2);
         await AssertProblem(await RemediationHarness.DecideAsync(approver, approvalId, "Approve", hash), HttpStatusCode.UnprocessableEntity, "justification-required");
@@ -162,6 +165,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Equal(RemediationPlanStatus.Approved, (await db.RemediationPlans.SingleAsync()).Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_rejection_returns_the_incident_to_triaging_and_nothing_executes()
     {
@@ -180,6 +184,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Equal(IncidentStatus.AwaitingApproval, (await IncidentAsync(incident)).Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_plan_changed_after_the_request_invalidates_its_approval()
     {
@@ -198,6 +203,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Empty(await check.AgentActions.ToListAsync());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Pending_approvals_expire_after_30_minutes()
     {
@@ -232,8 +238,8 @@ public sealed class RemediationApiTests : IAsyncLifetime
         var (incident, _) = await _h.SeedInvestigatedIncidentAsync();
         var (_, approvalId, _) = await RequestAsync(incident);
         Assert.Equal(HttpStatusCode.Forbidden, (await (await _h.ClientAsync(InvestigationApiFactory.EngineerA)).GetAsync("/api/approvals")).StatusCode);
-        Assert.Equal(0, (await Json(await (await _h.ClientAsync(InvestigationApiFactory.AdminB)).GetAsync("/api/approvals"))).GetProperty("items").GetArrayLength());
-        Assert.Equal(HttpStatusCode.NotFound, (await (await _h.ClientAsync(InvestigationApiFactory.AdminB)).GetAsync($"/api/approvals/{approvalId}")).StatusCode);
+        Assert.Equal(0, (await Json(await (await _h.ClientAsync(InvestigationApiFactory.ApproverB)).GetAsync("/api/approvals"))).GetProperty("items").GetArrayLength());
+        Assert.Equal(HttpStatusCode.NotFound, (await (await _h.ClientAsync(InvestigationApiFactory.ApproverB)).GetAsync($"/api/approvals/{approvalId}")).StatusCode);
 
         var detail = await Json(await (await _h.ClientAsync(InvestigationApiFactory.ViewerA)).GetAsync($"/api/approvals/{approvalId}"));
         Assert.Equal("Connection leak in 2.4.0", detail.GetProperty("hypothesis").GetProperty("title").GetString());
@@ -266,6 +272,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task At_most_three_attempts_per_incident()
     {
@@ -319,6 +326,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Contains("## Narrative (model-written)", report.GetProperty("markdown").GetString());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_decision_that_loses_a_race_answers_from_the_recorded_state()
     {
@@ -388,6 +396,7 @@ public sealed class RemediationApiTests : IAsyncLifetime
         Assert.Equal("R2", (await Json(plain)).GetProperty("plan").GetProperty("riskLevel").GetString());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task The_environment_cannot_change_while_a_remediation_awaits_approval()
     {

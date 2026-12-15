@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OpsPilot.Api.Authorization;
+using OpsPilot.Application.Observability;
 using OpsPilot.Application.Simulation;
 using OpsPilot.Domain.Investigations;
 using OpsPilot.Infrastructure.Persistence;
@@ -15,7 +16,7 @@ namespace OpsPilot.Api.Controllers.Internal;
 [InternalContextHeaders]
 public sealed class InternalSimulationController(
     OpsPilotDbContext db,
-    SimulationEngine engine,
+    SimulationScenarios scenarios,
     TimeProvider timeProvider,
     ILogger<InternalSimulationController> logger) : ControllerBase
 {
@@ -26,7 +27,22 @@ public sealed class InternalSimulationController(
 
     public sealed record EvidenceRequestBody(string? Service, string? Operation, int? WindowMinutes, string? Query);
 
+    public sealed record EvidenceResponseBody(
+        Guid EvidenceId,
+        string Kind,
+        string? Service,
+        DateTimeOffset? WindowStartUtc,
+        DateTimeOffset? WindowEndUtc,
+        DateTimeOffset CapturedAtUtc,
+        string Summary,
+        System.Text.Json.JsonElement Result);
+
     [HttpPost("evidence")]
+    [InternalRequestBody(typeof(EvidenceRequestBody))]
+    [ProducesResponseType<EvidenceResponseBody>(StatusCodes.Status200OK)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Evidence(CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(Request.Headers["X-Task-Id"].ToString(), out var taskId))
@@ -48,20 +64,25 @@ public sealed class InternalSimulationController(
         // The task, its incident and its tenant come from the stored task, never from the caller. The tenant
         // filter makes a task of another tenant look absent.
         var task = await db.InvestigationTasks.AsNoTracking().SingleOrDefaultAsync(x => x.Id == taskId, cancellationToken);
+        var operationLabel = operation.ToString();
         if (task is null)
-            return InvestigationHttp.InternalError(404, "task_not_found", "The task was not found.");
+            return Rejected(operationLabel, InvestigationHttp.InternalError(404, "task_not_found", "The task was not found."));
         if (task.Status is not (InvestigationTaskStatus.Dispatched or InvestigationTaskStatus.Running))
-            return InvestigationHttp.InternalError(409, "task_not_active", "The task is not active.");
+            return Rejected(operationLabel, InvestigationHttp.InternalError(409, "task_not_active", "The task is not active."));
 
         var service = body.Service.Trim();
         var states = await db.ServiceStates.AsNoTracking().ToDictionaryAsync(x => x.ServiceKey, StringComparer.Ordinal, cancellationToken);
+        var engine = scenarios.For(states.Values);
         if (!states.ContainsKey(service) || engine.Scenario.Find(service) is null)
-            return InvestigationHttp.InternalError(404, "service_not_found", $"Unknown service '{Truncate(service)}'.");
+            return Rejected(operationLabel, InvestigationHttp.InternalError(404, "service_not_found", $"Unknown service '{Truncate(service)}'."));
 
         var requestKey = $"{operation}|{service}|{window}|{query?.ToLowerInvariant()}";
         var existing = await FindAsync(task.Id, requestKey, cancellationToken);
         if (existing is not null)
+        {
+            OpsPilotMetrics.EvidenceRequested(operationLabel, "replayed");
             return InvestigationHttp.SnakeJson(ToBody(existing));
+        }
 
         var now = timeProvider.GetUtcNow();
         var result = engine.Run(new SimulationRequest(task.TenantId, service, operation, window, query), now, states);
@@ -94,26 +115,32 @@ public sealed class InternalSimulationController(
             if (raced is null)
                 throw;
             logger.LogInformation("Evidence request {RequestKey} raced; returning the stored row.", requestKey);
+            OpsPilotMetrics.EvidenceRequested(operationLabel, "replayed");
             return InvestigationHttp.SnakeJson(ToBody(raced));
         }
+        OpsPilotMetrics.EvidenceRequested(operationLabel, "created");
         return InvestigationHttp.SnakeJson(ToBody(evidence));
+    }
+
+    private static IActionResult Rejected(string operation, IActionResult result)
+    {
+        OpsPilotMetrics.EvidenceRequested(operation, "rejected");
+        return result;
     }
 
     private Task<IncidentEvidence?> FindAsync(Guid taskId, string requestKey, CancellationToken cancellationToken) =>
         db.IncidentEvidenceItems.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TaskId == taskId && x.RequestKey == requestKey, cancellationToken);
 
-    private static object ToBody(IncidentEvidence item) => new
-    {
-        EvidenceId = item.Id,
-        Kind = item.Kind.ToString(),
-        Service = item.ServiceKey,
+    private static EvidenceResponseBody ToBody(IncidentEvidence item) => new(
+        item.Id,
+        item.Kind.ToString(),
+        item.ServiceKey,
         item.WindowStartUtc,
         item.WindowEndUtc,
         item.CapturedAtUtc,
         item.Summary,
-        Result = OpsPilot.Application.Investigations.InvestigationMapper.ParsePayload(item.ResultJson),
-    };
+        OpsPilot.Application.Investigations.InvestigationMapper.ParsePayload(item.ResultJson));
 
     private static string Truncate(string value) => value.Length <= 60 ? value : value[..60];
 }

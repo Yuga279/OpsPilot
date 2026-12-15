@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from opentelemetry import propagate, trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import (
@@ -16,7 +17,7 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 _configured_provider: TracerProvider | None = None
 
 
-def instrument_fastapi(app: FastAPI) -> None:
+def instrument_fastapi(app: FastAPI, environment: str = "production") -> None:
     global _configured_provider
 
     propagate.set_global_textmap(TraceContextTextMapPropagator())
@@ -29,9 +30,12 @@ def instrument_fastapi(app: FastAPI) -> None:
             endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
             if endpoint:
                 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
-            elif os.getenv("ENVIRONMENT", "").lower() == "development":
+            elif environment == "development":
                 provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
             trace.set_tracer_provider(provider)
         _configured_provider = provider
 
     FastAPIInstrumentor.instrument_app(app)
+    instrumentor = HTTPXClientInstrumentor()
+    if not instrumentor.is_instrumented_by_opentelemetry:
+        instrumentor.instrument()  # Pinecone and embedding provider calls become child spans

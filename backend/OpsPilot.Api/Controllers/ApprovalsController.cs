@@ -29,6 +29,7 @@ public sealed class ApprovalsController(
 
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.Approver)]
+    [ProducesResponseType<ApprovalListResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Inbox(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -50,6 +51,8 @@ public sealed class ApprovalsController(
 
     [HttpGet("{approvalId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<ApprovalDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Detail(Guid approvalId, CancellationToken cancellationToken)
     {
         var approval = await db.Approvals.AsNoTracking().SingleOrDefaultAsync(x => x.Id == approvalId, cancellationToken);
@@ -60,6 +63,12 @@ public sealed class ApprovalsController(
 
     [HttpPost("{approvalId:guid}/decision")]
     [Authorize(Policy = AuthorizationPolicies.Approver)]
+    [ProducesResponseType<DecisionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Decide(Guid approvalId, [FromBody] DecisionRequestBody? body, CancellationToken cancellationToken)
     {
         if (RemediationHttp.TenantId(User) is not Guid tenantId || RemediationHttp.UserId(User) is not Guid userId)
@@ -289,6 +298,8 @@ public sealed class ActionsController(OpsPilotDbContext db) : ControllerBase
 {
     [HttpGet("{actionId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<ActionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(Guid actionId, CancellationToken cancellationToken)
     {
         var action = await db.AgentActions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == actionId, cancellationToken);

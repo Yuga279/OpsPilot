@@ -30,9 +30,18 @@ public sealed class InternalTasksController(
 
     public sealed record EventRequestBody(int Sequence, string? Type, string? Step, DateTimeOffset? OccurredAtUtc, JsonElement? Payload);
 
+    public sealed record EventResponseBody(bool Stored, bool CancellationRequested);
+
+    public sealed record ResultResponseBody(string Status);
+
     private const int MaxSaveAttempts = 3;
 
     [HttpPost("{taskId:guid}/events")]
+    [InternalRequestBody(typeof(EventRequestBody))]
+    [ProducesResponseType<EventResponseBody>(StatusCodes.Status200OK)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Events(Guid taskId, CancellationToken cancellationToken)
     {
         var body = await InvestigationHttp.ReadSnakeBodyAsync<EventRequestBody>(Request, cancellationToken);
@@ -81,13 +90,13 @@ public sealed class InternalTasksController(
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
-                return InvestigationHttp.SnakeJson(new { Stored = !duplicate, CancellationRequested = task.CancellationRequested });
+                return InvestigationHttp.SnakeJson(new EventResponseBody(!duplicate, task.CancellationRequested));
             }
             catch (DbUpdateException exception) when (InvestigationHttp.IsUniqueViolation(exception))
             {
                 db.ChangeTracker.Clear();
                 var current = await db.InvestigationTasks.AsNoTracking().SingleAsync(x => x.Id == taskId, cancellationToken);
-                return InvestigationHttp.SnakeJson(new { Stored = false, CancellationRequested = current.CancellationRequested });
+                return InvestigationHttp.SnakeJson(new EventResponseBody(false, current.CancellationRequested));
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -101,6 +110,11 @@ public sealed class InternalTasksController(
     }
 
     [HttpPost("{taskId:guid}/result")]
+    [InternalRequestBody(typeof(AgentResultRequest))]
+    [ProducesResponseType<ResultResponseBody>(StatusCodes.Status200OK)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<InternalErrorBody>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Result(Guid taskId, CancellationToken cancellationToken)
     {
         var result = await InvestigationHttp.ReadSnakeBodyAsync<AgentResultRequest>(Request, cancellationToken);
@@ -125,7 +139,7 @@ public sealed class InternalTasksController(
             return InvestigationHttp.InternalError(404, "task_not_found", "The task was not found.");
         // A repeated result for a finished task changes nothing.
         if (task.IsTerminal)
-            return InvestigationHttp.SnakeJson(new { Status = task.Status.ToString() });
+            return InvestigationHttp.SnakeJson(new ResultResponseBody(task.Status.ToString()));
         if (task.Status is not (InvestigationTaskStatus.Dispatched or InvestigationTaskStatus.Running))
             return InvestigationHttp.InternalError(409, "task_not_active", "The task is not active.");
 
@@ -205,12 +219,12 @@ public sealed class InternalTasksController(
             db.ChangeTracker.Clear();
             var current = await db.InvestigationTasks.AsNoTracking().SingleAsync(x => x.Id == taskId, cancellationToken);
             if (current.IsTerminal)
-                return InvestigationHttp.SnakeJson(new { Status = current.Status.ToString() });
+                return InvestigationHttp.SnakeJson(new ResultResponseBody(current.Status.ToString()));
             if (current.Status is not (InvestigationTaskStatus.Dispatched or InvestigationTaskStatus.Running))
                 return InvestigationHttp.InternalError(409, "task_not_active", "The task is not active.");
             return null;
         }
-        return InvestigationHttp.SnakeJson(new { Status = task.Status.ToString() });
+        return InvestigationHttp.SnakeJson(new ResultResponseBody(task.Status.ToString()));
     }
 
     private async Task StoreResultAsync(

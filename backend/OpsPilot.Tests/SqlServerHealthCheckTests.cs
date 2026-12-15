@@ -6,6 +6,7 @@ namespace OpsPilot.Tests;
 
 public sealed class SqlServerHealthCheckTests
 {
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Missing_connection_string_returns_unhealthy_without_network_access()
     {

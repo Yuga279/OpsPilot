@@ -59,7 +59,7 @@ public sealed class RemediationHarness : IAsyncDisposable
     {
         _options = new DbContextOptionsBuilder<OpsPilotDbContext>().UseInMemoryDatabase(Api.DatabaseName).Options;
         Contexts = new TenantDbContextFactory(_options, Api.Clock);
-        Executor = new SimulatedActionExecutor(Contexts, new SimulationEngine(ScenarioCatalog.Default), Faults, Api.Clock);
+        Executor = new SimulatedActionExecutor(Contexts, SimulationScenarios.Embedded(), Faults, Api.Clock);
     }
 
     public FakeClock Clock => Api.Clock;

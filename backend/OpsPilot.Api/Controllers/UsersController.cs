@@ -32,6 +32,8 @@ public sealed class UsersController(OpsPilotDbContext db, IAuditWriter audit) : 
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType<UserResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserResponse>> Create(CreateUserRequest request, CancellationToken cancellationToken)
     {
         var tenantId = TenantId();
@@ -55,6 +57,8 @@ public sealed class UsersController(OpsPilotDbContext db, IAuditWriter audit) : 
 
     [HttpPatch("{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserResponse>> Update(Guid id, UpdateUserRequest request, CancellationToken cancellationToken)
     {
         var tenantId = TenantId();

@@ -52,5 +52,11 @@ concurrency, idempotency, and contract generation open.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 1.2 contract drift check and the
-Phase 3 concurrency tests (412 and 428).
+Verified on 2026-12-15 by the contract drift check: `ContractSnapshotTests`
+(run by `dotnet test` in CI) generates the public and internal OpenAPI
+documents from the .NET API and fails when `contracts/public/opspilot-api.v1.json`
+or `contracts/internal/opspilot-api-internal.v1.json` differs, and each Python
+service's `scripts/export_openapi.py --check` (CI python job) does the same for
+`opspilot-rag.v1.json` and `opspilot-agent-runtime.v1.json`. Generating clients
+and frontend types from the snapshots is not implemented yet. The Phase 3
+concurrency tests cover 412 and 428.

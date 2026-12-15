@@ -30,6 +30,15 @@ docs/
   adr/
     README.md
     NNNN-<decision>.md
+  operations/
+    demo-script.md
+    known-limitations.md
+    failure-injection.md
+    security-audits.md
+    metrics.md
+    production-runbooks.md
+  scenarios/
+    <scenario>.md
   threat-model/
     README.md
 ```
@@ -52,9 +61,15 @@ docs/
 - [API contract plan](./api-contracts/README.md) for .NET-to-Python contract
   requirements.
 - [Architecture decision records](./adr/README.md) for the index of accepted
-  decisions (ADRs 0004–0030) and the choices still open.
-- [Threat-model plan](./threat-model/README.md) for the security work and
-  verification gates.
+  decisions (ADRs 0004–0031) and the choices still open.
+- [Threat model](./threat-model/README.md) for threats per trust boundary,
+  the tests behind each mitigation, and residual risks.
+- [Demo script](./operations/demo-script.md) and
+  [known limitations](./operations/known-limitations.md) for running the
+  end-to-end scenario and the gaps before production.
+- [Failure injection](./operations/failure-injection.md) and
+  [metrics](./operations/metrics.md) for the reliability suite and the
+  metric contract.
 
 Plans are not claims that a feature is implemented. Each phase has an
 acceptance gate; record implementation evidence and actual test results before

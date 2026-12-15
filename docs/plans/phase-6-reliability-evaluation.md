@@ -108,14 +108,34 @@ duplicate request, a rejected approval, and a failed or ambiguous simulated
 action. Show actual test results with the matching metrics and traces.
 
 - [x] Decisions accepted and recorded as ADRs 0015, 0029, and 0030.
-- [ ] Every row of the failure-injection table passes with test output.
+- [x] Every row of the failure-injection table passes with test output.
+  `scripts/Test-FailureInjection.ps1` on 2026-12-15: 146 passed (.NET 92
+  with SQL Server, Agent Runtime 23, RAG 31); mapping and gaps in
+  [failure-injection.md](../operations/failure-injection.md). RAG down during
+  an investigation fails the run visibly (`knowledge_unavailable`) rather than
+  degrading; crash and restart tests are in-process.
 - [ ] Prometheus and Grafana running locally with the committed dashboard.
+  Configuration and dashboard committed; the binaries are not installed, so
+  this has not been run (ADR 0029).
 - [ ] RAG and agent evaluation reports meet the thresholds or record the
-  gaps.
-- [ ] Isolation, role, internal-auth, upload, prompt-injection, and
-  approval-binding suites pass.
-- [ ] Playwright smoke test passes in CI.
-- [ ] Threat model and final documentation complete.
+  gaps. The runners cover all three scenarios and the new questions, and the
+  offline runs of 2026-12-15 are recorded. The live runs for q42–q47 and for
+  the Inventory and Notification scenarios (5 runs each) still need provider
+  quota (ADR 0030).
+- [x] Isolation, role, internal-auth, upload, prompt-injection, and
+  approval-binding suites pass. `backend/OpsPilot.Tests/Security/` (role
+  matrix over every endpoint, tenant isolation, internal auth, uploads,
+  prompt injection) plus the Phase 5 approval-binding suite: 491 .NET tests
+  passed, 18 SQL-only skipped, on 2026-12-15; Python injection and namespace
+  tests pass.
+- [ ] Playwright smoke test passes in CI. It passes locally against the
+  end-to-end stack (2026-12-15, twice); the `e2e` CI job is added but has not
+  run on GitHub yet.
+- [x] Threat model and final documentation complete.
+  [Threat model](../threat-model/README.md),
+  [demo script](../operations/demo-script.md),
+  [known limitations](../operations/known-limitations.md), and the README
+  testing section.
 
 ## Exit artifacts
 

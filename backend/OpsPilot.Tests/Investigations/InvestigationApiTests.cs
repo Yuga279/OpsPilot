@@ -29,6 +29,7 @@ public sealed class InvestigationApiTests : IAsyncLifetime
     private static async Task<string> ProblemTypeAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("type").GetString()!;
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Start_commits_task_outbox_incident_change_event_and_audit_together()
     {
@@ -70,6 +71,7 @@ public sealed class InvestigationApiTests : IAsyncLifetime
         Assert.Equal(message.CorrelationId, audit.CorrelationId);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task The_same_idempotency_key_returns_the_same_task_without_a_second_message()
     {
@@ -100,6 +102,7 @@ public sealed class InvestigationApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await StartAsync(client, incidentId, new string('k', 101))).StatusCode);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_second_start_while_a_task_is_active_is_a_409_investigation_active()
     {
