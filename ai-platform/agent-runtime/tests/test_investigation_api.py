@@ -66,6 +66,9 @@ def test_post_runs_the_graph_in_the_background_and_is_idempotent(tmp_path: Path)
         assert response.json() == {"task_id": TASK_ID, "state": "accepted"}
         wait_for(lambda: backend.results)
         assert backend.results[0]["outcome"] == "Succeeded"
+        # The run records itself as completed only after the result callback returns; until then a repeat
+        # start correctly answers "running". Wait for the background task on the app's own loop.
+        client.portal.call(app.state.runner.wait_idle)
 
         # a finished checkpoint re-posts the stored result
         again = client.post("/v1/investigations", json=body(), headers=headers())
