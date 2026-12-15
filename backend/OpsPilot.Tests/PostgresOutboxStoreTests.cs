@@ -3,28 +3,28 @@ using System.Diagnostics;
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Data.SqlClient;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
+using OpsPilot.Tests.Support;
 using OpsPilot.Worker;
 using WorkerService = OpsPilot.Worker.Worker;
 
 namespace OpsPilot.Tests;
 
-public sealed class SqlOutboxStoreTests : IAsyncLifetime
+public sealed class PostgresOutboxStoreTests : IAsyncLifetime
 {
-    private readonly string? _baseConnectionString = Environment.GetEnvironmentVariable("OPSPILOT_TEST_SQL_CONNECTION");
-    private string? _databaseName;
-    private string? _connectionString;
+    private PostgresTestDatabase? _database;
 
-    [SqlServerFact]
+    private string ConnectionString => _database!.ConnectionString;
+
+    [PostgresFact]
     public async Task Concurrent_claims_never_return_the_same_message()
     {
         var ids = Enumerable.Range(0, 20).Select(_ => Guid.NewGuid()).ToArray();
         await InsertMessagesAsync(ids);
 
-        var firstStore = new SqlOutboxStore(_connectionString!);
-        var secondStore = new SqlOutboxStore(_connectionString!);
+        var firstStore = new PostgresOutboxStore(ConnectionString);
+        var secondStore = new PostgresOutboxStore(ConnectionString);
         var results = await Task.WhenAll(
             firstStore.ClaimBatchAsync("worker-a", 10, 5, TimeSpan.FromMinutes(1), CancellationToken.None),
             secondStore.ClaimBatchAsync("worker-b", 10, 5, TimeSpan.FromMinutes(1), CancellationToken.None));
@@ -44,12 +44,43 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         Assert.Empty(claimed.Select(message => message.Id).Intersect(remaining.Select(message => message.Id)));
     }
 
-    [SqlServerFact]
+    [PostgresFact]
+    public async Task Many_parallel_claimers_drain_the_outbox_without_a_double_claim()
+    {
+        var ids = Enumerable.Range(0, 200).Select(_ => Guid.NewGuid()).ToArray();
+        await InsertMessagesAsync(ids);
+
+        var claimedBy = new ConcurrentDictionary<Guid, string>();
+        var doubleClaims = new ConcurrentBag<Guid>();
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(worker => Task.Run(async () =>
+        {
+            var store = new PostgresOutboxStore(ConnectionString);
+            var owner = $"worker-{worker}";
+            while (true)
+            {
+                var batch = await store.ClaimBatchAsync(owner, 7, 5, TimeSpan.FromMinutes(5), CancellationToken.None);
+                // Empty means every remaining message is claimed or being claimed by another worker.
+                if (batch.Count == 0)
+                    return;
+                foreach (var message in batch)
+                {
+                    if (!claimedBy.TryAdd(message.Id, owner))
+                        doubleClaims.Add(message.Id);
+                    Assert.True(await store.MarkSucceededAsync(message.Id, owner, CancellationToken.None));
+                }
+            }
+        })));
+
+        Assert.Empty(doubleClaims);
+        Assert.Equal(ids.Order(), claimedBy.Keys.Order());
+    }
+
+    [PostgresFact]
     public async Task Retry_attempts_are_bounded_and_final_failure_is_dead_lettered()
     {
         var id = Guid.NewGuid();
         await InsertMessagesAsync([id]);
-        var store = new SqlOutboxStore(_connectionString!);
+        var store = new PostgresOutboxStore(ConnectionString);
 
         for (var attempt = 1; attempt <= 5; attempt++)
         {
@@ -69,12 +100,12 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
             "worker-after-final-failure", 1, 5, TimeSpan.FromMinutes(1), CancellationToken.None));
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task Retry_delay_prevents_reclaim_until_the_message_is_available()
     {
         var id = Guid.NewGuid();
         await InsertMessagesAsync([id]);
-        var store = new SqlOutboxStore(_connectionString!);
+        var store = new PostgresOutboxStore(ConnectionString);
         var message = Assert.Single(await store.ClaimBatchAsync(
             "first-owner", 1, 5, TimeSpan.FromMinutes(1), CancellationToken.None));
 
@@ -93,7 +124,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         Assert.Equal(2, retry.Attempts);
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task Expired_lease_is_reclaimed_and_stale_owner_cannot_complete_it()
     {
         var recoverableId = Guid.NewGuid();
@@ -106,7 +137,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         await SetProcessingLeaseAsync(recoverableId, "old-owner", attempts: 2);
         await SetProcessingLeaseAsync(exhaustedId, "exhausted-owner", attempts: 5);
 
-        var store = new SqlOutboxStore(_connectionString!);
+        var store = new PostgresOutboxStore(ConnectionString);
         var reclaimed = Assert.Single(await store.ClaimBatchAsync(
             "new-owner", 10, 5, TimeSpan.FromMinutes(1), CancellationToken.None));
 
@@ -122,7 +153,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         Assert.Null(exhausted.LockOwner);
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task Worker_creates_a_child_span_and_propagates_it_to_rag()
     {
         var id = Guid.NewGuid();
@@ -154,7 +185,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = _connectionString,
+                ["ConnectionStrings:Default"] = ConnectionString,
                 ["Integrations:RagBaseUrl"] = "http://rag.test",
                 ["ServiceTokens:DotNetWorkerToRag"] = "worker-token"
             })
@@ -196,152 +227,90 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        if (string.IsNullOrWhiteSpace(_baseConnectionString))
+        _database = await PostgresTestDatabase.CreateAsync("outbox");
+        if (_database is null)
             return;
-
-        var master = new SqlConnectionStringBuilder(_baseConnectionString)
-        {
-            InitialCatalog = "master"
-        };
-        _databaseName = $"OpsPilotOutboxTests_{Guid.NewGuid():N}";
-        await using (var connection = new SqlConnection(master.ConnectionString))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"CREATE DATABASE [{_databaseName}]";
-            await command.ExecuteNonQueryAsync();
-        }
-
-        master.InitialCatalog = _databaseName;
-        _connectionString = master.ConnectionString;
         try
         {
-            await using var testConnection = new SqlConnection(_connectionString);
-            await testConnection.OpenAsync();
-            await using (var createSchema = testConnection.CreateCommand())
-            {
-                createSchema.CommandText = "CREATE SCHEMA messaging;";
-                await createSchema.ExecuteNonQueryAsync();
-            }
-
-            await using var createTable = testConnection.CreateCommand();
-            createTable.CommandText = """
-                CREATE TABLE messaging.OutboxMessages (
-                    Id uniqueidentifier NOT NULL PRIMARY KEY,
-                    TenantId uniqueidentifier NOT NULL,
-                    Type nvarchar(200) NOT NULL,
-                    PayloadJson nvarchar(max) NOT NULL,
-                    CorrelationId nvarchar(200) NOT NULL,
-                    TraceParent nvarchar(200) NOT NULL,
-                    CreatedAtUtc datetimeoffset NOT NULL,
-                    AvailableAtUtc datetimeoffset NOT NULL,
-                    Attempts int NOT NULL,
-                    LockOwner nvarchar(200) NULL,
-                    LeaseExpiresAtUtc datetimeoffset NULL,
-                    Status int NOT NULL,
-                    LastError nvarchar(2000) NULL
-                );
-                CREATE INDEX IX_OutboxMessages_Status_AvailableAtUtc
-                    ON messaging.OutboxMessages(Status, AvailableAtUtc);
-                """;
-            await createTable.ExecuteNonQueryAsync();
+            await _database.ApplySchemaScriptsAsync(passes: 1);
         }
         catch
         {
-            await DropDatabaseAsync();
+            await _database.DisposeAsync();
+            _database = null;
             throw;
         }
     }
 
-    public Task DisposeAsync() => DropDatabaseAsync();
-
-    private async Task DropDatabaseAsync()
+    public async Task DisposeAsync()
     {
-        if (_baseConnectionString is null || _databaseName is null)
-            return;
-
-        var master = new SqlConnectionStringBuilder(_baseConnectionString)
-        {
-            InitialCatalog = "master"
-        };
-        await using var connection = new SqlConnection(master.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"""
-            ALTER DATABASE [{_databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-            DROP DATABASE [{_databaseName}];
-            """;
-        await command.ExecuteNonQueryAsync();
-        _databaseName = null;
+        if (_database is not null)
+            await _database.DisposeAsync();
     }
 
     private async Task InsertMessagesAsync(
         IReadOnlyCollection<Guid> ids,
         string traceParent = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01")
     {
-        await using var connection = new SqlConnection(_connectionString!);
-        await connection.OpenAsync();
+        await using var connection = await _database!.OpenAsync();
         foreach (var id in ids)
         {
             await using var command = connection.CreateCommand();
             command.CommandText = """
-                INSERT INTO messaging.OutboxMessages
-                    (Id, TenantId, Type, PayloadJson, CorrelationId, TraceParent, CreatedAtUtc, AvailableAtUtc, Attempts, Status)
+                INSERT INTO messaging.outbox_messages
+                    (id, tenant_id, type, payload_json, correlation_id, trace_parent, created_at_utc, available_at_utc, attempts, status)
                 VALUES
-                    (@Id, @TenantId, N'Diagnostics.Ping', N'{}', N'correlation', @TraceParent,
-                     SYSUTCDATETIME(), SYSUTCDATETIME(), 0, 0);
+                    (@id, @tenant_id, 'Diagnostics.Ping', '{}', 'correlation', @trace_parent,
+                     clock_timestamp(), clock_timestamp(), 0, 0);
                 """;
-            command.Parameters.Add("@Id", System.Data.SqlDbType.UniqueIdentifier).Value = id;
-            command.Parameters.Add("@TenantId", System.Data.SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
-            command.Parameters.Add("@TraceParent", System.Data.SqlDbType.NVarChar, 200).Value = traceParent;
+            command.Parameters.AddWithValue("id", id);
+            command.Parameters.AddWithValue("tenant_id", Guid.NewGuid());
+            command.Parameters.AddWithValue("trace_parent", traceParent);
             await command.ExecuteNonQueryAsync();
         }
     }
 
     private async Task SetProcessingLeaseAsync(Guid id, string owner, int attempts)
     {
-        await using var connection = new SqlConnection(_connectionString!);
-        await connection.OpenAsync();
+        await using var connection = await _database!.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE messaging.OutboxMessages
-            SET Status = 1,
-                LockOwner = @Owner,
-                LeaseExpiresAtUtc = DATEADD(MINUTE, -1, SYSUTCDATETIME()),
-                Attempts = @Attempts
-            WHERE Id = @Id;
+            UPDATE messaging.outbox_messages
+            SET status = 1,
+                lock_owner = @owner,
+                lease_expires_at_utc = clock_timestamp() - interval '1 minute',
+                attempts = @attempts
+            WHERE id = @id;
             """;
-        command.Parameters.Add("@Id", System.Data.SqlDbType.UniqueIdentifier).Value = id;
-        command.Parameters.Add("@Owner", System.Data.SqlDbType.NVarChar, 200).Value = owner;
-        command.Parameters.Add("@Attempts", System.Data.SqlDbType.Int).Value = attempts;
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("owner", owner);
+        command.Parameters.AddWithValue("attempts", attempts);
         await command.ExecuteNonQueryAsync();
     }
 
     private async Task SetAvailableNowAsync(Guid id)
     {
-        await using var connection = new SqlConnection(_connectionString!);
-        await connection.OpenAsync();
+        await using var connection = await _database!.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE messaging.OutboxMessages
-            SET AvailableAtUtc = DATEADD(SECOND, -1, SYSUTCDATETIME())
-            WHERE Id = @Id;
+            UPDATE messaging.outbox_messages
+            SET available_at_utc = clock_timestamp() - interval '1 second'
+            WHERE id = @id;
             """;
-        command.Parameters.Add("@Id", System.Data.SqlDbType.UniqueIdentifier).Value = id;
+        command.Parameters.AddWithValue("id", id);
         await command.ExecuteNonQueryAsync();
     }
 
     private async Task<PersistedMessage> ReadMessageAsync(Guid id)
     {
-        await using var connection = new SqlConnection(_connectionString!);
-        await connection.OpenAsync();
+        await using var connection = await _database!.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Status, Attempts, LastError, LockOwner, AvailableAtUtc
-            FROM messaging.OutboxMessages
-            WHERE Id = @Id;
+            SELECT status, attempts, last_error, lock_owner, available_at_utc
+            FROM messaging.outbox_messages
+            WHERE id = @id;
             """;
-        command.Parameters.Add("@Id", System.Data.SqlDbType.UniqueIdentifier).Value = id;
+        command.Parameters.AddWithValue("id", id);
         await using var reader = await command.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
         return new PersistedMessage(
@@ -349,7 +318,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
             reader.GetInt32(1),
             reader.IsDBNull(2) ? null : reader.GetString(2),
             reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.GetDateTimeOffset(4));
+            reader.GetFieldValue<DateTimeOffset>(4));
     }
 
     private sealed record PersistedMessage(
@@ -379,14 +348,5 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
     private sealed class FixedHttpClientFactory(HttpClient client) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => client;
-    }
-}
-
-public sealed class SqlServerFactAttribute : FactAttribute
-{
-    public SqlServerFactAttribute()
-    {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPSPILOT_TEST_SQL_CONNECTION")))
-            Skip = "Set OPSPILOT_TEST_SQL_CONNECTION to run SQL Server integration tests.";
     }
 }

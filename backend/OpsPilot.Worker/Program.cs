@@ -41,12 +41,16 @@ builder.Services.AddSingleton(TimeProvider.System);
 var connectionString = builder.Configuration.GetConnectionString("Default");
 if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("ConnectionStrings:Default must be configured.");
+// A postgresql:// URL (Render, Neon, Supabase) becomes an Npgsql connection string for every reader of
+// ConnectionStrings:Default: EF Core, the health check and the outbox store.
+connectionString = PostgresConnectionString.Normalize(connectionString);
+builder.Configuration["ConnectionStrings:Default"] = connectionString;
 
 await SchemaVersionVerifier.VerifyRequiredVersionAsync(
     connectionString,
     builder.Configuration["Database:RequiredSchemaVersion"]);
 
-builder.Services.AddSingleton(new DbContextOptionsBuilder<OpsPilotDbContext>().UseSqlServer(connectionString).Options);
+builder.Services.AddSingleton(new DbContextOptionsBuilder<OpsPilotDbContext>().UseOpsPilotDatabase(connectionString).Options);
 builder.Services.AddSingleton<ITenantDbContextFactory, TenantDbContextFactory>();
 builder.Services.AddSingleton<IDocumentStore>(_ => DocumentStoreFactory.Create(builder.Configuration));
 builder.Services.AddSingleton(new RagClientOptions
@@ -104,8 +108,8 @@ builder.Services.AddHealthChecks()
         "self",
         () => HealthCheckResult.Healthy(),
         tags: new[] { "live" })
-    .AddCheck<SqlServerHealthCheck>(
-        "sql-server",
+    .AddCheck<DatabaseHealthCheck>(
+        "database",
         tags: new[] { "ready" });
 
 var app = builder.Build();

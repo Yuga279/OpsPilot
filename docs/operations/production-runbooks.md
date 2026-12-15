@@ -39,18 +39,19 @@ All services emit OpenTelemetry traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is con
 
 ## 3. Operational Runbooks
 
-### 3.1 Failed Outbox Messages (`messaging.OutboxMessages`)
+### 3.1 Failed Outbox Messages (`messaging.outbox_messages`)
 
-1. Query dead-lettered or stuck rows in SQL Server:
+1. Query dead-lettered or stuck rows in PostgreSQL:
    ```sql
-   SELECT TOP 50 Id, TenantId, Type, Attempts, Status, LastError, CreatedAtUtc, AvailableAtUtc, LeaseExpiresAtUtc
-   FROM messaging.OutboxMessages
-   WHERE Status = 3 OR (Status = 1 AND LeaseExpiresAtUtc < SYSUTCDATETIME())
-   ORDER BY CreatedAtUtc DESC;
+   SELECT id, tenant_id, type, attempts, status, last_error, created_at_utc, available_at_utc, lease_expires_at_utc
+   FROM messaging.outbox_messages
+   WHERE status = 3 OR (status = 1 AND lease_expires_at_utc < now())
+   ORDER BY created_at_utc DESC
+   LIMIT 50;
    ```
 2. Inspect `CorrelationId` in the OTLP trace backend and worker logs to identify root cause (transient downstream outage, malformed payload, missing R2 object, or Pinecone identity mismatch).
 3. Fix the underlying dependency issue first.
-4. To safely replay a dead-lettered message once the dependency is healthy, reset `Status = 0`, `Attempts = 0`, `LockOwner = NULL`, `LeaseExpiresAtUtc = NULL`, and `AvailableAtUtc = SYSUTCDATETIME()` for the specific `Id`. Never bulk-requeue without verifying idempotency.
+4. To safely replay a dead-lettered message once the dependency is healthy, reset `status = 0`, `attempts = 0`, `lock_owner = NULL`, `lease_expires_at_utc = NULL`, and `available_at_utc = now()` for the specific `id`. Never bulk-requeue without verifying idempotency.
 
 ### 3.2 LLM / Embedding Provider Outage or Unexpected Spend
 
@@ -65,19 +66,19 @@ All services emit OpenTelemetry traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is con
 ### 3.3 Cloudflare R2 Restore & Verification
 
 1. Enable R2 bucket versioning and lifecycle retention in Cloudflare R2 for staging and production buckets (never make buckets public).
-2. Restore a deleted or corrupted object version in R2 using the storage key recorded in `knowledge.KnowledgeDocuments.StorageKey` (`{Prefix}/{TenantId}/{DocumentId}/v{Version}{Extension}`).
-3. Verify byte integrity against `knowledge.KnowledgeDocuments.Sha256`.
+2. Restore a deleted or corrupted object version in R2 using the storage key recorded in `knowledge.knowledge_documents.storage_key` (`{Prefix}/{TenantId}/{DocumentId}/v{Version}{Extension}`).
+3. Verify byte integrity against `knowledge.knowledge_documents.sha256`.
 4. Trigger document re-indexing via `POST /api/knowledge/documents/{id}/reindex` (Admin role) so Pinecone vectors match the restored content.
 
-### 3.4 Managed SQL Server Backup & Restore
+### 3.4 PostgreSQL Backup & Restore
 
-1. Automated daily full backups and point-in-time recovery (PITR) transaction log backups must be active on the managed SQL Server instance (minimum 7-day retention in staging, 30-day in production).
+1. Point-in-time recovery (PITR) must be active on the PostgreSQL database: a paid Render instance, or the equivalent on another host ([provider guide](./postgresql-providers.md)). Keep at least 7 days in staging and 30 in production, as the host's plan allows.
 2. **Restore procedure:**
    - Pause `opspilot-worker` first so no outbox jobs are dispatched against partial state.
-   - Restore to a new point-in-time database instance/name in the managed SQL console.
-   - Run `OpsPilot.Migrations --verify` against the restored database to verify `dbo.OpsPilotSchemaMigrations` matches the running release.
+   - Restore to a new point-in-time database in the host's console (Render: the database's *Recovery* page).
+   - Run `OpsPilot.Migrations --verify` against the restored database to verify `public.opspilot_schema_migrations` matches the running release.
    - Point `ConnectionStrings__Default` on `opspilot-api` and `opspilot-worker` to the restored database, verify `/health/ready`, then resume `opspilot-worker`.
-3. Reconcile any documents uploaded after the PITR timestamp by checking R2 objects vs `knowledge.KnowledgeDocuments`, and re-run `POST /api/knowledge/reindex` if needed.
+3. Reconcile any documents uploaded after the PITR timestamp by checking R2 objects vs `knowledge.knowledge_documents`, and re-run `POST /api/knowledge/reindex` if needed.
 
 ### 3.5 Pinecone Re-Index
 
@@ -100,13 +101,13 @@ Internal service tokens (`DOTNET_API_TO_RAG_TOKEN`, `DOTNET_WORKER_TO_RAG_TOKEN`
 2. **Normal restart / deployment:** Render sends `SIGTERM`; Uvicorn waits up to `--timeout-graceful-shutdown 30` while `InvestigationRunner.close()` cancels active asyncio tasks without posting failure results, preserving checkpoints. When the instance restarts, `InvestigationWatchdog` re-dispatches silent tasks (`Attempt < MaxAttempts`) and LangGraph resumes from the last completed node.
 3. **Corrupted checkpoint disk recovery:**
    - Replace/restore the Render disk snapshot or remove the corrupted `checkpoints.sqlite` file while `opspilot-agent-runtime` is stopped.
-   - Any active `InvestigationTasks` in SQL Server will either be re-dispatched by the watchdog or transition to `TimedOut` (`watchdog_timeout`), allowing engineers to start a fresh investigation from the UI without leaving stuck tasks.
+   - Any active investigation tasks in the database will either be re-dispatched by the watchdog or transition to `TimedOut` (`watchdog_timeout`), allowing engineers to start a fresh investigation from the UI without leaving stuck tasks.
 
 ### 3.8 Release & Rollback Procedure
 
 #### Schema Migration Rules (Expand / Contract)
 - Never combine destructive schema drops/renames with code cutover in a single release.
-- **Expand:** Add new nullable columns/tables in a new numbered `infrastructure/sql/00N-*.sql` script (no `GO` batches, idempotent guards).
+- **Expand:** Add new nullable columns/tables in a new numbered `infrastructure/sql/00N-*.sql` PostgreSQL script (idempotent guards such as `IF NOT EXISTS`; each script runs in one transaction).
 - **Deploy:** Run `OpsPilot.Migrations` first, capture output + `--verify`, then update `Database__RequiredSchemaVersion` and roll out `opspilot-rag` / `opspilot-agent-runtime` -> `opspilot-api` -> `opspilot-worker` -> Cloudflare frontend.
 - **Contract:** Remove deprecated columns only in a subsequent release after all running code no longer references them.
 

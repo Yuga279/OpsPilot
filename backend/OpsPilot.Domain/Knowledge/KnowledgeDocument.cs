@@ -31,7 +31,7 @@ public sealed class KnowledgeDocument
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public DateTimeOffset? IndexedAtUtc { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 
     // The in-flight statuses (Pending, Indexing, Deleting) are included so a document whose message
     // was lost or dead-lettered after a crash is never stuck. A run that is still in flight detects

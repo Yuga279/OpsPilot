@@ -4,13 +4,13 @@ using OpsPilot.Infrastructure;
 
 namespace OpsPilot.Tests;
 
-public sealed class SqlServerHealthCheckTests
+public sealed class DatabaseHealthCheckTests
 {
     [Fact]
     public async Task Missing_connection_string_returns_unhealthy_without_network_access()
     {
         var configuration = new ConfigurationBuilder().Build();
-        var check = new SqlServerHealthCheck(configuration);
+        var check = new DatabaseHealthCheck(configuration);
 
         var result = await check.CheckHealthAsync(
             new HealthCheckContext(),

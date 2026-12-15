@@ -153,7 +153,7 @@ public sealed class DashboardApiTests
         CreatedAtUtc = Remember(id, createdAt ?? Now.AddHours(-1)),
         UpdatedAtUtc = resolvedAt ?? Now.AddHours(-1),
         ResolvedAtUtc = resolvedAt,
-        RowVersion = [1]
+        RowVersion = 1
     };
 
     private static IncidentEvent NewEvent(Guid tenantId, Guid incidentId, IncidentEventType type, DateTimeOffset at)

@@ -2,7 +2,7 @@
 
 Create and maintain a threat model before exposing the MVP beyond a trusted
 local development environment. The model must cover all five deployables,
-SQL Server, OpenRouter, Pinecone, uploaded knowledge, and the boundaries
+PostgreSQL (formerly SQL Server), OpenRouter, Pinecone, uploaded knowledge, and the boundaries
 between them.
 
 ## Assets and trust boundaries

@@ -39,24 +39,25 @@ jobs:
           Get-Content contracts/internal/opspilot-agent-runtime.v1.json | ConvertFrom-Json | Out-Null
           Get-Content contracts/internal/opspilot-api-internal.v1.json | ConvertFrom-Json | Out-Null
 
+  # PostgreSQL integration tests (ADR 0032). The job id is kept from the SQL Server era so required
+  # status checks keep matching.
   outbox-integration:
     runs-on: ubuntu-latest
     services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+      postgres:
+        # Keep the major version in step with local development and the hosted database (ADR 0032 row 1).
+        image: postgres:17
         env:
-          ACCEPT_EULA: Y
-          MSSQL_SA_PASSWORD: "Local_test_Only!42"
+          POSTGRES_PASSWORD: local_test_only
         ports:
-          - 1433:1433
+          - 5432:5432
         options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Local_test_Only!42' -C -Q 'SELECT 1' || exit 1"
-          --health-interval 10s
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
           --health-timeout 5s
-          --health-retries 10
-          --health-start-period 30s
+          --health-retries 20
     env:
-      OPSPILOT_TEST_SQL_CONNECTION: "Server=localhost,1433;Database=master;User Id=sa;Password=Local_test_Only!42;Encrypt=False;TrustServerCertificate=True"
+      OPSPILOT_TEST_DB_CONNECTION: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=local_test_only"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -64,13 +65,16 @@ jobs:
           dotnet-version: 10.0.405
       - name: Restore
         run: dotnet restore backend/OpsPilot.Tests/OpsPilot.Tests.csproj
-      - name: Run SQL Server integration tests
-        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests"
-      - name: Exercise release migration CLI against master test database
+      - name: Run PostgreSQL integration tests
+        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~PostgresOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~RemediationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests|FullyQualifiedName~PostgresBehaviourTests"
+      - name: Exercise release migration CLI against the test server
         shell: pwsh
         run: |
-          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_SQL_CONNECTION"
-          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_SQL_CONNECTION" --verify
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_DB_CONNECTION"
+          if ($LASTEXITCODE -ne 0) { throw "Migrations failed." }
+          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_DB_CONNECTION" --verify
+          if ($LASTEXITCODE -ne 0) { throw "Migration verification failed." }
 
   frontend:
     runs-on: ubuntu-latest

@@ -3,6 +3,12 @@
 - Status: accepted
 - Date: 2026-12-10
 
+> **Note (2026-12-15):** [ADR 0032](./0032-postgresql-data-plane.md) moves the
+> database to PostgreSQL. This decision stands: `OpsPilot.Migrations` still
+> applies the schema, the worker never does, and on Render the API's
+> `preDeployCommand` runs it. Read "SQL Server" below as "the database"; local
+> development uses PostgreSQL, not SQL Server Express.
+
 ## Context
 
 The .NET API owns business data and the worker consumes the same SQL Server

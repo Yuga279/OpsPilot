@@ -1,8 +1,24 @@
-# Render Blueprint for OpsPilot (Path A: managed SQL Server + Cloudflare Pages + Cloudflare R2 + Pinecone).
+# Render Blueprint for OpsPilot (ADR 0031, with ADR 0032's PostgreSQL data plane): Render managed PostgreSQL +
+# Cloudflare Pages + Cloudflare R2 + Pinecone.
 # The RAG API, Agent Runtime, and Worker are private services with no public route; only the API is public.
+# The database accepts connections from Render's private network only (empty ipAllowList).
 # Continuous deployment: each service deploys from main only after every GitHub check on the commit passes
 # (autoDeployTrigger: checksPass); the API's preDeployCommand applies schema migrations before the new API goes live.
-# Deploy order in release automation (.github/workflows/release.yml): DB migrations -> RAG & Agent Runtime -> API -> Worker -> Frontend.
+# Deploy order in release automation (.github/workflows/release.yml): RAG & Agent Runtime -> API (migrates) -> Worker -> Frontend.
+#
+# To use another PostgreSQL host instead (ADR 0032 provider neutrality; docs/operations/postgresql-providers.md),
+# delete the databases entry and replace both fromDatabase blocks with `sync: false`, then set
+# ConnectionStrings__Default to that host's connection string in the Render dashboard.
+databases:
+  - name: opspilot-db
+    databaseName: opspilot
+    user: opspilot
+    # Keep in step with local development and CI (ADR 0032 row 1).
+    postgresMajorVersion: "17"
+    # A paid instance: Render's free instance expires after 30 days and has no backups (ADR 0032 row 2).
+    plan: basic-256mb
+    ipAllowList: []
+
 services:
   - type: pserv
     name: opspilot-rag
@@ -97,9 +113,12 @@ services:
       - key: DevAuth__Enabled
         value: "false"
       - key: Database__RequiredSchemaVersion
-        value: 005-tenant-scoped-keys.sql
+        value: 005-remediation.sql
+      # The internal postgresql:// URL; the services convert it to an Npgsql connection string at startup.
       - key: ConnectionStrings__Default
-        sync: false
+        fromDatabase:
+          name: opspilot-db
+          property: connectionString
       - key: Frontend__Origin
         sync: false # Exact custom domain origin, e.g. https://app.example.com
       - key: Auth__Oidc__Authority
@@ -149,9 +168,12 @@ services:
       - key: PORT
         value: "8080"
       - key: Database__RequiredSchemaVersion
-        value: 005-tenant-scoped-keys.sql
+        value: 005-remediation.sql
+      # The internal postgresql:// URL; the services convert it to an Npgsql connection string at startup.
       - key: ConnectionStrings__Default
-        sync: false
+        fromDatabase:
+          name: opspilot-db
+          property: connectionString
       - key: RAG_SERVICE_URL
         sync: false # Set to internal URL, e.g. http://opspilot-rag:8001
       - key: AGENT_RUNTIME_URL

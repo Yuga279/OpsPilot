@@ -22,7 +22,7 @@ public sealed class Incident
     public DateTimeOffset? ResolvedAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
     public ICollection<IncidentEvent> Events { get; set; } = [];
 
     public static void ValidateText(string title, string? description)

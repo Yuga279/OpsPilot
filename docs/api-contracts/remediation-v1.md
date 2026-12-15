@@ -290,11 +290,14 @@ run with a fixed reason that never repeats model text; the facts stay
 available. Every untrusted string in the report Markdown is escaped, so it
 cannot form HTML, links, images, emphasis, code, headings, quotes or lists.
 
-## 5. Tables (`infrastructure/sql/004-remediation.sql`, idempotent)
+## 5. Tables (`infrastructure/sql/005-remediation.sql`, idempotent)
 
-`infrastructure/sql/005-tenant-scoped-keys.sql` makes every foreign key to a
-tenant-owned parent, in all schemas, reference `(TenantId, Id)`, so the
-database itself rejects a row that points at another tenant's record.
+PostgreSQL ([ADR 0032](../adr/0032-postgresql-data-plane.md)): tables and
+columns are snake_case in the database (`remediation.remediation_plans`,
+`tenant_id`); the names below are the EF Core entity and property names.
+Every foreign key to a tenant-owned parent, in all schemas, references
+`(TenantId, Id)`, so the database itself rejects a row that points at another
+tenant's record.
 
 Schema `remediation`: `RemediationPlans`, `Approvals`, `AgentActions`,
 `RecoveryVerifications`, `IncidentReports`. Schema `simulation`:

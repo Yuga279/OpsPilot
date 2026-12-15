@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using OpsPilot.Api.Authorization;
 using OpsPilot.Application.Knowledge;
@@ -359,7 +358,7 @@ public sealed class KnowledgeController(
         Problem(statusCode: result.StatusCode, title: result.Message, type: ProblemType(result.Code));
 
     private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqlException { Number: 2601 or 2627 };
+        OpsPilotDatabase.IsUniqueViolation(exception);
 
     private static string ProblemType(string code) => $"https://opspilot.local/problems/{code}";
 

@@ -90,7 +90,7 @@ public sealed class RemediationPlan
     public string IdempotencyKey { get; set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 
     public bool IsOpen => Status is RemediationPlanStatus.Requested or RemediationPlanStatus.Proposed;
 }
@@ -114,7 +114,7 @@ public sealed class Approval
     public string? DecisionIdempotencyKey { get; set; }
     /// <summary>The action this approval authorized; a granted approval authorizes exactly one execution.</summary>
     public Guid? ConsumedByActionId { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 
     /// <summary>R4 approvals need a justification note (ADR 0025).</summary>
     public bool JustificationRequired => RiskLevel == RiskLevel.R4;
@@ -142,7 +142,7 @@ public sealed class AgentAction
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }
     public Guid? BaselineEvidenceId { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 
     public static string KeyFor(Guid approvalId) => $"approval:{approvalId:D}";
 
@@ -179,7 +179,7 @@ public sealed class IncidentReport
     public string? ErrorMessage { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? GeneratedAtUtc { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 }
 
 /// <summary>Identifiers shared with the UI and the Agent Runtime (docs/api-contracts/remediation-v1.md section 1).</summary>

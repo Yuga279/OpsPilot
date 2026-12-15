@@ -5,6 +5,14 @@
 - Plans: [Phase 1.2](../plans/phase-1.2-platform-core.md),
   [Phase 6](../plans/phase-6-reliability-evaluation.md)
 
+> **Note (2026-12-15):** [ADR 0032](./0032-postgresql-data-plane.md) moves the
+> database to PostgreSQL. The strategy stands with the engine swapped: each
+> integration test creates and drops its own PostgreSQL database on the server
+> named by `OPSPILOT_TEST_DB_CONNECTION` (formerly `OPSPILOT_TEST_SQL_CONNECTION`),
+> and CI runs them against a `postgres:17` service container. `rowversion` and
+> filtered indexes become `xmin` and partial indexes; the outbox claim uses
+> `FOR UPDATE SKIP LOCKED`.
+
 ## Context
 
 Local development is Windows-hosted without Docker, on SQL Server Express.

@@ -3,8 +3,10 @@
 OpsPilot has five independently runnable applications. Each has its own
 environment template, local `.env`, launch command, and deployable runtime.
 Production hosting follows [ADR 0031](../adr/0031-production-hosting-and-data-plane.md)
-(Path A: Cloudflare static frontend and R2 storage, Render public API and
-private worker/RAG/Agent Runtime services, Pinecone, and managed SQL Server).
+(Cloudflare static frontend and R2 storage, Render public API and private
+worker/RAG/Agent Runtime services, Pinecone), with the PostgreSQL database of
+[ADR 0032](../adr/0032-postgresql-data-plane.md) (Render managed PostgreSQL by
+default, on Render's private network).
 
 | Deployable | Responsibilities | Configuration belongs to |
 |---|---|---|
@@ -18,7 +20,7 @@ The .NET API remains authoritative for business data and all policy and
 approval decisions. It also owns simulated actions and the simulated evidence
 source that measures those actions. The Agent Runtime graph ends at a typed
 proposal; it cannot approve or execute it. The worker reads durable work from
-the SQL Server transactional outbox; no message broker is introduced for the
+the PostgreSQL transactional outbox; no message broker is introduced for the
 local MVP. The worker runs approved simulated actions by invoking the same
 .NET Simulation module
 ([ADR 0026](../adr/0026-remediation-execution.md)). It does not perform LLM

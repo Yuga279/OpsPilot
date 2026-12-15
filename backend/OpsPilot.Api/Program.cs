@@ -78,6 +78,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException("ConnectionStrings:Default must be configured.");
 }
+// A postgresql:// URL (Render, Neon, Supabase) becomes an Npgsql connection string for every reader of
+// ConnectionStrings:Default: EF Core, the health check and the outbox store.
+connectionString = PostgresConnectionString.Normalize(connectionString);
+builder.Configuration["ConnectionStrings:Default"] = connectionString;
 
 await SchemaVersionVerifier.VerifyRequiredVersionAsync(
     connectionString,
@@ -85,7 +89,7 @@ await SchemaVersionVerifier.VerifyRequiredVersionAsync(
 
 builder.Services.AddDbContext<OpsPilotDbContext>(options =>
 {
-    options.UseSqlServer(connectionString);
+    options.UseOpsPilotDatabase(connectionString);
 });
 builder.Services.AddScoped(serviceProvider =>
 {
@@ -204,7 +208,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddHealthChecks()
                 .AddCheck("self", () => HealthCheckResult
                 .Healthy(), tags: new[] { "live" })
-                .AddCheck<SqlServerHealthCheck>("sql-server", tags: new[] { "ready" });
+                .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 
 var frontendOrigin = builder.Configuration["Frontend:Origin"];
 if (string.IsNullOrWhiteSpace(frontendOrigin))

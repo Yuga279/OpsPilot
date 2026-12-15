@@ -119,8 +119,18 @@ These rules keep row 2's promise that changing provider is configuration only:
 
 ## Validation
 
-To be added when the [PostgreSQL migration plan](../plans/postgresql-migration.md)
-completes its acceptance gate: the full .NET suite and the SQL integration tests
-against PostgreSQL, the outbox concurrency tests (no double claim under
-parallel workers), CI green, and the Phase 3 to 5 browser walkthroughs repeated
-on PostgreSQL.
+Implemented on 2026-12-15. The evidence is in the
+[migration plan](../plans/postgresql-migration.md#implementation-notes-2026-12-15).
+
+- Done:
+  - The full .NET suite (392 tests, none skipped) passed against
+    PostgreSQL 17.12, including the SQL integration tests.
+  - The outbox test passed: eight parallel workers drain 200 messages with
+    no double claim.
+  - A test confirms that the schema scripts match the EF model.
+  - A live API and worker passed a smoke test against a seeded database.
+- Open:
+  - CI green with the `postgres` service container.
+  - A Render staging deploy that migrates through `preDeployCommand`.
+  - The Phase 3 to 5 browser walkthroughs repeated on PostgreSQL.
+  - The same build run against a second provider (for example Neon).

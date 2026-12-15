@@ -123,7 +123,7 @@ stays on SQL Server until then.
   `ConnectionStrings__Default` for the API and worker with `fromDatabase`, so
   no connection string is pasted by hand.
 - `release.yml`: keep the migration step, but optional. It runs when the
-  target environment has a `SQL_CONNECTION_STRING` secret (hosts that migrate
+  target environment has a `DATABASE_CONNECTION_STRING` secret (hosts that migrate
   from the release), and otherwise skips with a notice, because Render's
   `preDeployCommand` migrates. Make the step fail on a migration error
   (`set -o pipefail` before the `tee` pipes).
@@ -183,14 +183,16 @@ the seeded Payment API incident through to a cited hypothesis; approve and run
 the simulated rollback, and see recovery verified and the report generated.
 
 - [x] ADR 0032 accepted with rows 2, 4, 5 and 6 confirmed (2026-12-15).
-- [ ] Schema scripts and migration runner ported; migrations apply twice and
+- [x] Schema scripts and migration runner ported; migrations apply twice and
       `--verify` passes.
-- [ ] EF model, concurrency tokens, filters and JSON columns ported.
-- [ ] Outbox store, schema check, health check and duplicate-key handling
+- [x] EF model, concurrency tokens, filters and JSON columns ported.
+- [x] Outbox store, schema check, health check and duplicate-key handling
       ported.
-- [ ] Text-comparison changes made and tested.
-- [ ] Local scripts and connection strings updated; a fresh machine reaches a
-      seeded database with the documented steps.
+- [x] Text-comparison changes made and tested.
+- [x] Local scripts and connection strings updated; a fresh machine reaches a
+      seeded database with the documented steps. (Checked on PostgreSQL 17.12:
+      empty server, then `Initialize-LocalDatabase.ps1` and
+      `Seed-DevelopmentData.ps1`, each run twice.)
 - [ ] CI green with the `postgres` service container.
 - [ ] Render Blueprint provisions the database and wires the API and worker;
       staging deploys and migrates through `preDeployCommand`.
@@ -198,9 +200,74 @@ the simulated rollback, and see recovery verified and the report generated.
 - [ ] Provider neutrality shown: the same build connects to a second provider
       (for example a Neon free database) with only a connection-string change;
       migrations apply and the API and worker report ready.
-- [ ] The provider guide is written.
-- [ ] No SQL Server package, `SqlClient` reference, T-SQL script or `sqlcmd`
-      call remains (`grep` evidence attached).
+- [x] The provider guide is written
+      ([postgresql-providers.md](../operations/postgresql-providers.md)).
+- [x] No SQL Server package, `SqlClient` reference, T-SQL script or `sqlcmd`
+      call remains (`grep` evidence below).
+
+## Implementation notes (2026-12-15)
+
+Choices made while porting, within ADR 0032:
+
+- **Five scripts, final shape.** No database existed, so the six T-SQL
+  scripts became five PostgreSQL scripts (`001-platform-core` to
+  `005-remediation`). The tenant-scoped foreign keys of the old `005` are
+  declared inline. `Database:RequiredSchemaVersion` is now
+  `005-remediation.sql` (in `render.yaml` and `release.yml`).
+- **Search uses `lower()`, not `ILIKE`.** Incident search compares
+  `lower(title)` and `lower(number)` with `Contains`, which Npgsql translates
+  to `strpos()`. The result is the case-insensitive search ADR 0032 row 6
+  asks for. `%` and `_` match literally with no escaping, and the in-memory
+  test provider runs the same query.
+- **Connection URLs.** `fromDatabase` on Render supplies a `postgresql://`
+  URL, and Neon and Supabase hand out the same form. `PostgresConnectionString`
+  converts it to Npgsql's keyword form at startup (API, worker and migration
+  runner). Unknown URL parameters are refused, not dropped.
+- **Migration lock.** The runner takes a PostgreSQL advisory lock, so two
+  deploys that migrate at once run one after the other.
+- **Release secret.** The optional release migration step reads
+  `DATABASE_CONNECTION_STRING`. It skips with a notice when the secret is
+  absent, and `set -euo pipefail` makes a failed migration fail the job.
+- **Found while porting:**
+  - A new test checks every EF table and column against
+    `information_schema`. It caught `audit_events.actor_id` and
+    `outbox_messages.lock_owner`, which were 200 characters in the scripts but
+    unbounded in the model (a gap already present on SQL Server). The model
+    now sets the length.
+  - On a real PostgreSQL database, the dashboard's 30-day trend sent the
+    caller's local midnight with its UTC offset, which Npgsql rejects. Any
+    browser outside UTC would have had a broken dashboard. The value is now
+    converted to UTC, and the event time the Agent Runtime sends is
+    normalized the same way.
+- **Kept as before:** creating a user whose email duplicates an existing one
+  (in any case) still ends in an unhandled unique violation (500), as on
+  SQL Server. Service keys are written only by the seed script, which uses
+  lowercase.
+
+### Evidence
+
+- .NET: 392 tests passed with `OPSPILOT_TEST_DB_CONNECTION` set (none
+  skipped), on PostgreSQL 17.12. These include the ported outbox, schema and
+  migration tests and these new ones:
+  - eight parallel workers drain 200 outbox messages with no double claim;
+  - a failing script leaves no partial schema and no history row;
+  - the scripts match the EF model;
+  - incident search, ETag and concurrency, case rules, the UTC guard and the
+    non-UTC dashboard;
+  - connection-URL parsing.
+- Live check: this branch's API (given a `postgresql://` URL) and worker
+  (given a keyword string) reported `/health/ready` Healthy against the
+  seeded database. Through the API: dev sign-in, a case-insensitive search,
+  incident create (ETag `"2990"`), an update with the current ETag (200, new
+  ETag), and the old ETag rejected with 412. The worker claimed and retried an
+  outbox message.
+- `git grep` for `Microsoft.Data.SqlClient`, `EntityFrameworkCore.SqlServer`,
+  `UseSqlServer`, `SqlConnection`, `SqlException`, `SqlDbType`, `sqlcmd`,
+  `nvarchar`, `uniqueidentifier`, `datetimeoffset`, `rowversion`,
+  `SYSUTCDATETIME`, `UPDLOCK`, `READPAST`, `SQLEXPRESS`,
+  `OPSPILOT_TEST_SQL_CONNECTION`, `mssql` and `SQL_CONNECTION_STRING` over
+  `backend`, `infrastructure`, `scripts`, `.github`, `render.yaml` and
+  `README.md` finds nothing.
 
 ## Exit artifacts
 

@@ -14,9 +14,9 @@ on:
           - staging
           - production
       required_schema_version:
-        description: Expected schema migration filename (e.g. 005-tenant-scoped-keys.sql)
+        description: Expected schema migration filename (e.g. 005-remediation.sql)
         required: true
-        default: 005-tenant-scoped-keys.sql
+        default: 005-remediation.sql
         type: string
 
 permissions:
@@ -125,13 +125,17 @@ jobs:
         with:
           name: release-migrations-${{ needs.publish-artifacts.outputs.release_tag }}
           path: release-artifacts
+      # Optional (ADR 0032 row 10). On Render the API's preDeployCommand migrates on its private network, so
+      # the release needs no database access. Hosts that migrate from the release set the environment's
+      # DATABASE_CONNECTION_STRING secret, and must let GitHub's runners through their firewall.
       - name: Run database schema migrations
         env:
-          ConnectionStrings__Default: ${{ secrets.SQL_CONNECTION_STRING }}
+          ConnectionStrings__Default: ${{ secrets.DATABASE_CONNECTION_STRING }}
         run: |
-          if [ -z "$ConnectionStrings__Default" ]; then
-            echo "SQL_CONNECTION_STRING secret is required for database migration." >&2
-            exit 1
+          set -euo pipefail
+          if [ -z "${ConnectionStrings__Default:-}" ]; then
+            echo "::notice::DATABASE_CONNECTION_STRING is not set for this environment; skipping. Render migrates through the API's preDeployCommand."
+            exit 0
           fi
           dotnet release-artifacts/release-migrations/OpsPilot.Migrations.dll | tee migration-output.log
           dotnet release-artifacts/release-migrations/OpsPilot.Migrations.dll --verify | tee -a migration-output.log
@@ -139,6 +143,7 @@ jobs:
         with:
           name: migration-log-${{ inputs.environment || 'staging' }}-${{ needs.publish-artifacts.outputs.release_tag }}
           path: migration-output.log
+          if-no-files-found: ignore
       - name: Deploy Render services in dependency order (RAG & Agent -> API -> Worker)
         env:
           RENDER_DEPLOY_HOOK_RAG: ${{ secrets.RENDER_DEPLOY_HOOK_RAG }}

@@ -16,14 +16,23 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Import-OpsPilotEnvironmentFile -Path (Join-Path $repositoryRoot 'backend\OpsPilot.Api\.env')
 
 function Get-OpsPilotDatabaseHost([string]$connectionString) {
+    # A postgresql:// URL (ADR 0032): the host is the URL's host.
+    if ($connectionString -match '^\s*postgres(ql)?://') {
+        $uri = $null
+        if ([Uri]::TryCreate($connectionString.Trim(), [UriKind]::Absolute, [ref]$uri)) { return $uri.Host }
+        return ''
+    }
     $builder = New-Object System.Data.Common.DbConnectionStringBuilder
     # A property assignment on a dictionary would set a key in PowerShell; call the setter instead.
     $builder.set_ConnectionString($connectionString)
-    foreach ($key in 'Server', 'Data Source', 'Address', 'Addr', 'Network Address') {
+    foreach ($key in 'Host', 'Server') {
         if ($builder.ContainsKey($key)) {
-            # "tcp:host\instance,1433" -> "host"
-            $server = ([string]$builder[$key]).Trim() -replace '^(tcp|np|lpc|admin):', ''
-            return (($server -split '[\\,]')[0]).Trim()
+            # Npgsql allows a list of hosts ("a,b") and a port per host ("a:5433"); all must be local.
+            $hosts = @(([string]$builder[$key]).Split(',') | ForEach-Object { ($_.Trim() -replace ':\d+$', '') })
+            if (@($hosts | Where-Object { $_ -notin @('localhost', '127.0.0.1', '::1', '[::1]', $env:COMPUTERNAME) }).Count -gt 0) {
+                return ($hosts -join ',')
+            }
+            return $hosts[0]
         }
     }
     return ''
@@ -31,10 +40,10 @@ function Get-OpsPilotDatabaseHost([string]$connectionString) {
 
 $databaseHost = Get-OpsPilotDatabaseHost $env:ConnectionStrings__Default
 # An empty or unparsed host is not trusted as local.
-$localHosts = @('.', '(local)', 'localhost', '127.0.0.1', '::1', '[::1]', $env:COMPUTERNAME)
-$isLocal = ($databaseHost -ne '') -and (($localHosts -contains $databaseHost) -or ($databaseHost -like '(localdb)*'))
+$localHosts = @('localhost', '127.0.0.1', '::1', '[::1]', $env:COMPUTERNAME)
+$isLocal = ($databaseHost -ne '') -and ($localHosts -contains $databaseHost)
 if (-not $isLocal -and -not $AllowRemote) {
-    Write-Error "Refusing to apply migrations to '$databaseHost', which is not a local SQL Server. Point ConnectionStrings__Default in backend\OpsPilot.Api\.env at a local server, or run scripts\Invoke-Migrations.ps1 -AllowRemote on purpose."
+    Write-Error "Refusing to apply migrations to '$databaseHost', which is not a local PostgreSQL server. Point ConnectionStrings__Default in backend\OpsPilot.Api\.env at a local server, or run scripts\Invoke-Migrations.ps1 -AllowRemote on purpose."
     exit 1
 }
 

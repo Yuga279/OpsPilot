@@ -9,5 +9,5 @@ public sealed class User
     public string Email { get; set; } = string.Empty;
     public Role Role { get; set; } = Role.Viewer;
     public bool Active { get; set; } = true;
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 }

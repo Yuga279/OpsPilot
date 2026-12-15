@@ -126,7 +126,9 @@ public sealed class DashboardController(OpsPilotDbContext db, TimeProvider timeP
     {
         var today = DateOnly.FromDateTime(now.ToOffset(offset).DateTime);
         var firstDay = today.AddDays(-(TrendDays - 1));
-        var since = new DateTimeOffset(firstDay.ToDateTime(TimeOnly.MinValue), offset);
+        // Midnight in the caller's time zone, as a UTC instant: PostgreSQL's timestamptz accepts only UTC values
+        // from Npgsql (ADR 0032 row 7).
+        var since = new DateTimeOffset(firstDay.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
         var opened = await incidents
             .Where(x => x.CreatedAtUtc >= since)
             .Select(x => new { x.CreatedAtUtc, x.Severity })

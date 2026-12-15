@@ -41,7 +41,7 @@ public sealed class InvestigationTask
     public string? ProposalJson { get; set; }
     public string? ModelUsageJson { get; set; }
     public bool ProposalRejected { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 
     public bool IsActive => IsActiveStatus(Status);
     public bool IsTerminal => !IsActive;
