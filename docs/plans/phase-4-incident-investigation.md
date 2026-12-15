@@ -27,8 +27,11 @@ Entry status (2026-12-10):
   fallback never ran. Phase 4 passes the timeout in milliseconds and a
   no-retry SDK client.
 - Gemini fallback `gemini-3.1-flash-lite` returned `503 UNAVAILABLE` (high
-  demand) on every attempt on 2026-12-10, so its structured output is not yet
-  confirmed. Rate limits for both providers are not yet recorded.
+  demand) on every attempt on 2026-12-10. On 2026-12-15 it returned
+  schema-valid output, including through the real fallback path after a
+  forced transient OpenRouter failure. Rate limits for both providers were
+  recorded on 2026-12-15 in
+  [ADR 0005](../adr/0005-typed-agent-model-fallback.md#validation).
 - Build contract: [`docs/api-contracts/investigation-v1.md`](../api-contracts/investigation-v1.md).
 
 ## Decisions
@@ -195,9 +198,10 @@ in a resumed run or a `TimedOut` task, never a stuck one.
 
 - [x] Decisions accepted and recorded as ADRs 0016, 0023, and 0024.
 - [x] Simulation module, scenario data, and evidence endpoints complete.
-- [ ] Model provider keeps structured output across fallback. The same schema
-  and method are bound to both providers and unit-tested; the live Gemini
-  check is still blocked by `503 UNAVAILABLE` (high demand) on 2026-12-10.
+- [x] Model provider keeps structured output across fallback. The same schema
+  and method are bound to both providers and unit-tested. Live on 2026-12-15:
+  the primary, Gemini alone, and the forced fallback path all passed (3 of 3
+  opt-in live tests).
 - [x] Graph run with checkpoint, resume, limits, and cancellation.
 - [x] Callbacks, watchdog, and SSE delivery complete.
 - [x] Output validation removes invented IDs and rejects unknown actions.
@@ -235,8 +239,8 @@ separate `OpsPilot_Phase4` database:
   worker saves `Dispatched` before calling the runtime.
 - Observed and bounded: triage sometimes suspects all four services, and the
   one extra evidence loop collects the full plan again.
-- Still open: the UI walkthrough, the live Gemini fallback check, and
-  provider rate limits.
+- Still open: the UI walkthrough. The live Gemini fallback check and the
+  provider rate limits were closed on 2026-12-15.
 
 ## Exit artifacts
 
