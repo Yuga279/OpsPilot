@@ -131,6 +131,14 @@ the SQL Server-versus-D1 choice an explicit gate: retaining SQL Server
 semantics is the recommended first-release path, while a D1 target is a
 separate data-platform reimplementation rather than a configuration change.
 
+## PostgreSQL migration
+
+The [PostgreSQL migration plan](./postgresql-migration.md) replaces SQL Server
+with PostgreSQL, following [ADR 0032](../adr/0032-postgresql-data-plane.md)
+(accepted 2026-12-15). The database is provider-neutral: Render managed
+PostgreSQL by default, any other PostgreSQL host by configuration. The code
+stays on SQL Server until the plan's acceptance gate passes.
+
 ## Architecture remediation
 
 The [architecture remediation plan](./architecture-remediation.md) fixes the

@@ -42,7 +42,8 @@ Numbering starts at 0004; ADRs 0001–0003 were never written.
 | [0028](./0028-incident-report-generation.md) | Incident report generation | Accepted | 5 |
 | [0029](./0029-local-observability-stack.md) | Local observability stack | Accepted | 6 |
 | [0030](./0030-evaluation-datasets-and-thresholds.md) | Evaluation datasets and thresholds | Accepted | 2, 6 |
-| [0031](./0031-production-hosting-and-data-plane.md) | Production hosting, data plane, and security boundary | Accepted | Production deployment |
+| [0031](./0031-production-hosting-and-data-plane.md) | Production hosting, data plane, and security boundary | Accepted; database path superseded by 0032 | Production deployment |
+| [0032](./0032-postgresql-data-plane.md) | Move the relational database from SQL Server to PostgreSQL, provider-neutral with Render by default | Accepted (code still on SQL Server until the migration plan completes) | PostgreSQL migration |
 
 "Phase plans" names the plans whose decision tables link to the ADR.
 
