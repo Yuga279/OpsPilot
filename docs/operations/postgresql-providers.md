@@ -43,7 +43,7 @@ The setting takes either form:
 
 | | |
 |---|---|
-| Provisioning | `render.yaml` declares `opspilot-db` (PostgreSQL 17, plan `basic-256mb`) and wires `ConnectionStrings__Default` for the API and worker with `fromDatabase` (`connectionString`, the internal URL). |
+| Provisioning | `render.yaml` declares `opspilot-db` (PostgreSQL 17, plan `0.1c-256mb`, the smallest paid instance) and wires `ConnectionStrings__Default` for the API and worker with `fromDatabase` (`connectionString`, the internal URL). |
 | Connection string | Internal URL: `postgresql://opspilot:<password>@dpg-<id>-a/opspilot`. You never paste it; the Blueprint wires it. |
 | TLS | Not needed on the private network. The external URL (`dpg-<id>-a.<region>-postgres.render.com`) requires TLS. |
 | Pooling | None needed; connect directly. |
