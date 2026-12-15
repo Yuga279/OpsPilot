@@ -11,7 +11,9 @@ COPY backend/OpsPilot.Domain/OpsPilot.Domain.csproj backend/OpsPilot.Domain/
 COPY backend/OpsPilot.Infrastructure/OpsPilot.Infrastructure.csproj backend/OpsPilot.Infrastructure/
 COPY backend/OpsPilot.Integrations/OpsPilot.Integrations.csproj backend/OpsPilot.Integrations/
 COPY backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj backend/OpsPilot.Migrations/
-RUN dotnet restore backend/OpsPilot.Api/OpsPilot.Api.csproj
+# The API does not reference the migration tool, so restore it separately for its --no-restore publish below.
+RUN dotnet restore backend/OpsPilot.Api/OpsPilot.Api.csproj \
+    && dotnet restore backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj
 
 COPY backend/ backend/
 COPY infrastructure/sql/ infrastructure/sql/
