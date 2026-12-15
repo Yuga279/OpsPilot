@@ -92,6 +92,10 @@ jobs:
     needs: publish-artifacts
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'staging' }}
+    env:
+      # Production must not report success after skipping a deployment target. Staging services auto-deploy
+      # from main once CI passes (render.yaml autoDeployTrigger: checksPass), so their hooks are optional.
+      REQUIRE_ALL_TARGETS: ${{ (inputs.environment || 'staging') == 'production' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -134,8 +138,11 @@ jobs:
             if [ -n "$url" ]; then
               echo "Triggering Render deploy for $label"
               curl -fsS -X POST "$url"
+            elif [ "$REQUIRE_ALL_TARGETS" = "true" ]; then
+              echo "::error::Deploy hook secret for $label is not configured." >&2
+              exit 1
             else
-              echo "Skipping $label: deploy hook secret not configured."
+              echo "::warning::Skipping $label: deploy hook secret not configured (staging relies on Render auto-deploy)."
             fi
           }
           trigger_hook "opspilot-rag" "$RENDER_DEPLOY_HOOK_RAG"
@@ -153,10 +160,13 @@ jobs:
         run: |
           npm ci
           npm run build
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_PAGES_PROJECT" ]; then
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_PAGES_PROJECT" ]; then
             npx wrangler pages deploy dist --project-name="$CLOUDFLARE_PAGES_PROJECT"
+          elif [ "$REQUIRE_ALL_TARGETS" = "true" ]; then
+            echo "::error::Cloudflare Pages credentials or project variable are not configured." >&2
+            exit 1
           else
-            echo "Skipping Cloudflare Pages upload: credentials or project variable not configured."
+            echo "::warning::Skipping Cloudflare Pages upload: credentials or project variable not configured."
           fi
       - name: Run post-deploy smoke verification
         shell: pwsh
@@ -164,8 +174,14 @@ jobs:
           OPSPILOT_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
           OPSPILOT_SMOKE_COOKIE: ${{ secrets.OPSPILOT_SMOKE_COOKIE }}
         run: |
-          if [ -n "$env:OPSPILOT_API_BASE_URL" ]; then
-            ./scripts/Test-ProductionSmoke.ps1 -ApiBaseUrl $env:OPSPILOT_API_BASE_URL -SessionCookie $env:OPSPILOT_SMOKE_COOKIE
-          else
-            echo "Skipping remote smoke test: VITE_API_BASE_URL variable not configured."
-          fi
+          if ($env:OPSPILOT_API_BASE_URL) {
+            ./scripts/Test-ProductionSmoke.ps1 -ApiBaseUrl $env:OPSPILOT_API_BASE_URL -SessionCookie "$env:OPSPILOT_SMOKE_COOKIE"
+            if (-not $?) { exit 1 }
+          }
+          elseif ($env:REQUIRE_ALL_TARGETS -eq 'true') {
+            Write-Output "::error::VITE_API_BASE_URL variable is not configured; the smoke test cannot run."
+            exit 1
+          }
+          else {
+            Write-Output "::warning::Skipping remote smoke test: VITE_API_BASE_URL variable not configured."
+          }

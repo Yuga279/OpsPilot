@@ -12,6 +12,8 @@ on:
       - synchronize
       - reopened
       - ready_for_review
+  # Lets release.yml run the full CI as its verify gate before publishing anything.
+  workflow_call:
 permissions:
   contents: read
 

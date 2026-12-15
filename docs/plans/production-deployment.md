@@ -249,6 +249,16 @@ Python services or worker; the API can reach only its required dependencies.
       schema changes; pause the worker before a rollback that could change
       message semantics. (`docs/operations/production-runbooks.md`.)
 
+Status (2026-12-15): the Blueprint services deploy from `main` only after every
+GitHub check on the commit passes (`autoDeployTrigger: checksPass`), with the
+API's `preDeployCommand` applying migrations first. `release.yml` had never run
+and could not have: CI was not callable (`workflow_call` added) and the smoke
+step mixed bash into PowerShell (fixed); a production release now fails instead
+of skipping a missing deploy hook, Cloudflare secret, or smoke URL. Still open:
+Render builds its own images from the Dockerfiles, so the GHCR images and
+digests are not what runs, and deploy hooks are not awaited in order. Both need
+image-backed Render services (`runtime: image`) and a Render API key.
+
 **Exit gate:** a staging release has completed automatically from a clean
 checkout, with recorded artifact digests, migration output, smoke-test output,
 and a successful rollback rehearsal.
