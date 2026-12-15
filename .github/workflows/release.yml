@@ -36,8 +36,19 @@ jobs:
       rag_digest: ${{ steps.rag.outputs.digest }}
       agent_digest: ${{ steps.agent.outputs.digest }}
       migrations_digest: ${{ steps.migrations.outputs.digest }}
+      release_tag: ${{ steps.names.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+      - name: Compute image registry path and release tag
+        id: names
+        run: |
+          # Image names must be lowercase, and tags and artifact names cannot contain "/": a run from a branch
+          # such as ci/render-auto-deploy would otherwise fail with "invalid reference format".
+          owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          tag="$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9_.-' '-' | cut -c1-120)"
+          echo "registry=ghcr.io/${owner}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Publishing ghcr.io/${owner}/*:${tag}"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -50,7 +61,7 @@ jobs:
           context: .
           file: backend/OpsPilot.Api/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/opspilot-api:${{ github.ref_name }}
+          tags: ${{ steps.names.outputs.registry }}/opspilot-api:${{ steps.names.outputs.tag }}
       - name: Build and push opspilot-worker
         id: worker
         uses: docker/build-push-action@v6
@@ -58,7 +69,7 @@ jobs:
           context: .
           file: backend/OpsPilot.Worker/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/opspilot-worker:${{ github.ref_name }}
+          tags: ${{ steps.names.outputs.registry }}/opspilot-worker:${{ steps.names.outputs.tag }}
       - name: Build and push opspilot-rag
         id: rag
         uses: docker/build-push-action@v6
@@ -66,7 +77,7 @@ jobs:
           context: ai-platform
           file: ai-platform/rag-service/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/opspilot-rag:${{ github.ref_name }}
+          tags: ${{ steps.names.outputs.registry }}/opspilot-rag:${{ steps.names.outputs.tag }}
       - name: Build and push opspilot-agent-runtime
         id: agent
         uses: docker/build-push-action@v6
@@ -74,7 +85,11 @@ jobs:
           context: ai-platform
           file: ai-platform/agent-runtime/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/opspilot-agent-runtime:${{ github.ref_name }}
+          tags: ${{ steps.names.outputs.registry }}/opspilot-agent-runtime:${{ steps.names.outputs.tag }}
+      # global.json pins SDK 10.0.405 (latestPatch); the runner image's preinstalled SDKs do not satisfy it.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
       - name: Package migrations artifact
         id: migrations
         run: |
@@ -83,7 +98,7 @@ jobs:
           echo "digest=$(cut -d' ' -f1 migrations-checksum.txt)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: release-migrations-${{ github.ref_name }}
+          name: release-migrations-${{ steps.names.outputs.tag }}
           path: |
             release-migrations/
             migrations-checksum.txt
@@ -92,6 +107,10 @@ jobs:
     needs: publish-artifacts
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'staging' }}
+    env:
+      # Production must not report success after skipping a deployment target. Staging services auto-deploy
+      # from main once CI passes (render.yaml autoDeployTrigger: checksPass), so their hooks are optional.
+      REQUIRE_ALL_TARGETS: ${{ (inputs.environment || 'staging') == 'production' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -104,7 +123,7 @@ jobs:
           cache-dependency-path: frontend/opspilot-web/package-lock.json
       - uses: actions/download-artifact@v4
         with:
-          name: release-migrations-${{ github.ref_name }}
+          name: release-migrations-${{ needs.publish-artifacts.outputs.release_tag }}
           path: release-artifacts
       - name: Run database schema migrations
         env:
@@ -118,7 +137,7 @@ jobs:
           dotnet release-artifacts/release-migrations/OpsPilot.Migrations.dll --verify | tee -a migration-output.log
       - uses: actions/upload-artifact@v4
         with:
-          name: migration-log-${{ inputs.environment || 'staging' }}-${{ github.ref_name }}
+          name: migration-log-${{ inputs.environment || 'staging' }}-${{ needs.publish-artifacts.outputs.release_tag }}
           path: migration-output.log
       - name: Deploy Render services in dependency order (RAG & Agent -> API -> Worker)
         env:
@@ -134,8 +153,11 @@ jobs:
             if [ -n "$url" ]; then
               echo "Triggering Render deploy for $label"
               curl -fsS -X POST "$url"
+            elif [ "$REQUIRE_ALL_TARGETS" = "true" ]; then
+              echo "::error::Deploy hook secret for $label is not configured." >&2
+              exit 1
             else
-              echo "Skipping $label: deploy hook secret not configured."
+              echo "::warning::Skipping $label: deploy hook secret not configured (staging relies on Render auto-deploy)."
             fi
           }
           trigger_hook "opspilot-rag" "$RENDER_DEPLOY_HOOK_RAG"
@@ -153,10 +175,13 @@ jobs:
         run: |
           npm ci
           npm run build
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_PAGES_PROJECT" ]; then
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_PAGES_PROJECT" ]; then
             npx wrangler pages deploy dist --project-name="$CLOUDFLARE_PAGES_PROJECT"
+          elif [ "$REQUIRE_ALL_TARGETS" = "true" ]; then
+            echo "::error::Cloudflare Pages credentials or project variable are not configured." >&2
+            exit 1
           else
-            echo "Skipping Cloudflare Pages upload: credentials or project variable not configured."
+            echo "::warning::Skipping Cloudflare Pages upload: credentials or project variable not configured."
           fi
       - name: Run post-deploy smoke verification
         shell: pwsh
@@ -164,8 +189,14 @@ jobs:
           OPSPILOT_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
           OPSPILOT_SMOKE_COOKIE: ${{ secrets.OPSPILOT_SMOKE_COOKIE }}
         run: |
-          if [ -n "$env:OPSPILOT_API_BASE_URL" ]; then
-            ./scripts/Test-ProductionSmoke.ps1 -ApiBaseUrl $env:OPSPILOT_API_BASE_URL -SessionCookie $env:OPSPILOT_SMOKE_COOKIE
-          else
-            echo "Skipping remote smoke test: VITE_API_BASE_URL variable not configured."
-          fi
+          if ($env:OPSPILOT_API_BASE_URL) {
+            ./scripts/Test-ProductionSmoke.ps1 -ApiBaseUrl $env:OPSPILOT_API_BASE_URL -SessionCookie "$env:OPSPILOT_SMOKE_COOKIE"
+            if (-not $?) { exit 1 }
+          }
+          elseif ($env:REQUIRE_ALL_TARGETS -eq 'true') {
+            Write-Output "::error::VITE_API_BASE_URL variable is not configured; the smoke test cannot run."
+            exit 1
+          }
+          else {
+            Write-Output "::warning::Skipping remote smoke test: VITE_API_BASE_URL variable not configured."
+          }

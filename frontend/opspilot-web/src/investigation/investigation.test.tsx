@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
 import { InvestigationPanel } from './InvestigationPanel'
@@ -29,6 +29,15 @@ class FakeEventSource {
     for (const listener of this.listeners.get(type) ?? []) listener(new MessageEvent(type, { data: JSON.stringify(data) }))
   }
   static get last() { return FakeEventSource.instances[FakeEventSource.instances.length - 1] }
+
+  /**
+   * The panel opens its stream in an effect after the first render, so on a slow runner it may not exist yet
+   * when "Progress" appears. Wait until a stream beyond the first `before` exists, then return the newest one.
+   */
+  static async opened(before = 0) {
+    await waitFor(() => expect(FakeEventSource.instances.length).toBeGreaterThan(before))
+    return FakeEventSource.last
+  }
 }
 
 function task(overrides: Partial<TaskResponse> = {}): TaskResponse {
@@ -124,8 +133,9 @@ describe('start button', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
     const headers = post?.[1]?.headers as Record<string, string>
     expect(headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(FakeEventSource.last.url).toBe('http://localhost:5270/api/tasks/task-1/events')
-    expect(FakeEventSource.last.withCredentials).toBe(true)
+    const stream = await FakeEventSource.opened()
+    expect(stream.url).toBe('http://localhost:5270/api/tasks/task-1/events')
+    expect(stream.withCredentials).toBe(true)
   })
 
   it('reuses the key after a network error and explains 409 and 429', async () => {
@@ -164,7 +174,7 @@ describe('progress and streaming', () => {
     mockApi({ 'GET /api/incidents/inc-1/investigations': () => list(task()), 'GET /api/incidents/inc-1/evidence': () => noEvidence })
     renderPanel()
     await screen.findByText('Progress')
-    const es = FakeEventSource.last
+    const es = await FakeEventSource.opened()
     const step = (name: string) => document.querySelector(`[data-step="${name}"]`) as HTMLElement
     expect(within(step('TRIAGE')).getByText('Pending')).toBeInTheDocument()
     expect(within(step('EVALUATE_POLICY')).getByText('Pending — Phase 5')).toBeInTheDocument()
@@ -193,9 +203,10 @@ describe('progress and streaming', () => {
     })
     renderPanel()
     await screen.findByText('Progress')
-    act(() => { FakeEventSource.last.emit('end', task({ status: 'Succeeded' })) })
+    const stream = await FakeEventSource.opened()
+    act(() => { stream.emit('end', task({ status: 'Succeeded' })) })
     expect(await screen.findByText('Succeeded')).toBeInTheDocument()
-    expect(FakeEventSource.last.closed).toBe(true)
+    expect(stream.closed).toBe(true)
   })
 
   it('reconnects with lastEventId after an error', async () => {
@@ -250,7 +261,7 @@ describe('progress and streaming', () => {
     mockApi({ 'GET /api/incidents/inc-1/investigations': () => list(task()), 'GET /api/incidents/inc-1/evidence': () => noEvidence })
     const view = renderPanel()
     await screen.findByText('Progress')
-    const es = FakeEventSource.last
+    const es = await FakeEventSource.opened()
     view.unmount()
     expect(es.closed).toBe(true)
   })
@@ -330,7 +341,8 @@ describe('cancel', () => {
     render(<InvestigationPanel incidentId="inc-1" incidentStatus="Investigating" me={engineer} onTaskFinished={finished} />)
     await screen.findByText('Progress')
     expect(finished).not.toHaveBeenCalled()
-    act(() => { FakeEventSource.last.emit('end', task({ status: 'Failed' })) })
+    const stream = await FakeEventSource.opened()
+    act(() => { stream.emit('end', task({ status: 'Failed' })) })
     expect(await screen.findByText('The investigation failed.')).toBeInTheDocument()
     expect(finished).toHaveBeenCalledTimes(1)
     cleanup()
@@ -341,9 +353,11 @@ describe('cancel', () => {
       'GET /api/incidents/inc-1/evidence': () => noEvidence,
       'GET /api/incidents/inc-1/hypotheses': () => ({ taskId: 'task-1', items: [] }),
     })
+    const streamsBefore = FakeEventSource.instances.length
     render(<InvestigationPanel incidentId="inc-1" incidentStatus="Investigating" me={engineer} onTaskFinished={historic} />)
     await screen.findByText('Progress')
-    act(() => { FakeEventSource.last.emit('end', task({ status: 'Succeeded' })) })
+    const historicStream = await FakeEventSource.opened(streamsBefore)
+    act(() => { historicStream.emit('end', task({ status: 'Succeeded' })) })
     await screen.findByText('Succeeded')
     expect(historic).not.toHaveBeenCalled()
   })

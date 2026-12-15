@@ -1,12 +1,16 @@
 # Render Blueprint for OpsPilot (Path A: managed SQL Server + Cloudflare Pages + Cloudflare R2 + Pinecone).
 # The RAG API, Agent Runtime, and Worker are private services with no public route; only the API is public.
-# Deploy order in release automation: DB migrations -> RAG & Agent Runtime -> API -> Worker -> Frontend.
+# Continuous deployment: each service deploys from main only after every GitHub check on the commit passes
+# (autoDeployTrigger: checksPass); the API's preDeployCommand applies schema migrations before the new API goes live.
+# Deploy order in release automation (.github/workflows/release.yml): DB migrations -> RAG & Agent Runtime -> API -> Worker -> Frontend.
 services:
   - type: pserv
     name: opspilot-rag
     runtime: docker
     dockerfilePath: ai-platform/rag-service/Dockerfile
     dockerContext: ai-platform
+    branch: main
+    autoDeployTrigger: checksPass
     healthCheckPath: /health/ready
     envVars:
       - key: PORT
@@ -41,6 +45,8 @@ services:
     runtime: docker
     dockerfilePath: ai-platform/agent-runtime/Dockerfile
     dockerContext: ai-platform
+    branch: main
+    autoDeployTrigger: checksPass
     healthCheckPath: /health/ready
     # SQLite checkpointer (ADR 0023) requires exactly one runtime instance attached to a persistent disk.
     numInstances: 1
@@ -81,6 +87,8 @@ services:
     runtime: docker
     dockerfilePath: backend/OpsPilot.Api/Dockerfile
     dockerContext: .
+    branch: main
+    autoDeployTrigger: checksPass
     healthCheckPath: /health/ready
     preDeployCommand: /migrations/OpsPilot.Migrations
     envVars:
@@ -132,6 +140,8 @@ services:
     runtime: docker
     dockerfilePath: backend/OpsPilot.Worker/Dockerfile
     dockerContext: .
+    branch: main
+    autoDeployTrigger: checksPass
     healthCheckPath: /health/ready
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
