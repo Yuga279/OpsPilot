@@ -15,6 +15,7 @@ RUN dotnet restore backend/OpsPilot.Api/OpsPilot.Api.csproj
 
 COPY backend/ backend/
 COPY infrastructure/sql/ infrastructure/sql/
+COPY datasets/simulated-logs/ datasets/simulated-logs/
 RUN dotnet publish backend/OpsPilot.Api/OpsPilot.Api.csproj --configuration $BUILD_CONFIGURATION --no-restore --output /out/api
 RUN dotnet publish backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration $BUILD_CONFIGURATION --no-restore --output /out/migrations
 

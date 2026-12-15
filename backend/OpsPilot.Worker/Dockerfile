@@ -13,6 +13,7 @@ COPY backend/OpsPilot.Integrations/OpsPilot.Integrations.csproj backend/OpsPilot
 RUN dotnet restore backend/OpsPilot.Worker/OpsPilot.Worker.csproj
 
 COPY backend/ backend/
+COPY datasets/simulated-logs/ datasets/simulated-logs/
 RUN dotnet publish backend/OpsPilot.Worker/OpsPilot.Worker.csproj --configuration $BUILD_CONFIGURATION --no-restore --output /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
