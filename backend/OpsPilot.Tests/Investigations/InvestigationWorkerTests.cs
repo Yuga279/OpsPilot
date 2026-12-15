@@ -164,6 +164,23 @@ public sealed class InvestigationWorkerTests
     }
 
     [Fact]
+    public async Task A_task_past_its_deadline_is_timed_out_without_calling_the_runtime()
+    {
+        var (incidentId, taskId) = await SeedAsync(TenantA, InvestigationTaskStatus.Queued, deadlineIn: TimeSpan.FromMinutes(1));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        var result = await Handler().HandleAsync(Message(TenantA, taskId, attempts: 4), Context, CancellationToken.None);
+
+        Assert.IsType<OutboxHandlerResult.SucceededResult>(result);
+        Assert.Empty(_agent.Calls);
+        var (task, incident) = await ReadAsync(TenantA, incidentId, taskId);
+        Assert.Equal(InvestigationTaskStatus.TimedOut, task.Status);
+        Assert.Equal("deadline_exceeded", task.ErrorCode);
+        Assert.Null(task.DispatchedAtUtc);
+        Assert.Equal(IncidentStatus.Failed, incident.Status);
+    }
+
+    [Fact]
     public async Task A_rejection_fails_the_task_with_agent_rejected_and_the_incident()
     {
         var (incidentId, taskId) = await SeedAsync(TenantA, InvestigationTaskStatus.Queued);
