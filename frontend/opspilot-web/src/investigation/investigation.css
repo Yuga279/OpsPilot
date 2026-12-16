@@ -146,6 +146,7 @@
 .investigation-step-failed .investigation-step-state { color: var(--inv-bad); font-weight: 600; }
 .investigation-step-later { opacity: .7; border-style: dashed; }
 .investigation-stream { margin-top: 10px; }
+.investigation-link-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 @keyframes investigation-spin { to { transform: rotate(360deg); } }
 

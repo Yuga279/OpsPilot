@@ -3,6 +3,7 @@ import { api, apiFetch } from '../api/client'
 import type { Incident, IncidentEvent, Me } from '../api/types'
 import { formatDateTime, formatRelative, humanize } from '../format'
 import { InvestigationPanel } from '../investigation/InvestigationPanel'
+import type { RemediationSnapshot } from '../remediation/progress'
 import { RemediationPanel } from '../remediation/RemediationPanel'
 
 type NoteAction = { status: string; kind: 'resolve' | 'reopen' }
@@ -41,6 +42,7 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
   const [eventFailure, setEventFailure] = React.useState<{ incidentId: string; message: string } | null>(null)
   const [loadedIncidentId, setLoadedIncidentId] = React.useState<string | null>(null)
   const [updating, setUpdating] = React.useState<string | null>(null)
+  const [remediation, setRemediation] = React.useState<{ incidentId: string; snapshot: RemediationSnapshot } | null>(null)
   const [noteAction, setNoteAction] = React.useState<NoteAction | null>(null)
   const [note, setNote] = React.useState('')
   const [noteError, setNoteError] = React.useState('')
@@ -252,8 +254,20 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
           {events && events.length === 0 && !currentEventFailure && <p className="muted-text">No events recorded yet.</p>}
         </section>
       </div>
-      <InvestigationPanel incidentId={active.id} incidentStatus={active.status} me={me} onTaskFinished={() => void loadIncident()} />
-      <RemediationPanel incidentId={active.id} incidentStatus={active.status} me={me} onIncidentChanged={() => void loadIncident()} />
+      <InvestigationPanel
+        incidentId={active.id}
+        incidentStatus={active.status}
+        me={me}
+        remediation={remediation?.incidentId === active.id ? remediation.snapshot : null}
+        onTaskFinished={() => void loadIncident()}
+      />
+      <RemediationPanel
+        incidentId={active.id}
+        incidentStatus={active.status}
+        me={me}
+        onIncidentChanged={() => void loadIncident()}
+        onSnapshot={snapshot => setRemediation({ incidentId: active.id, snapshot })}
+      />
     </section>
   )
 }
