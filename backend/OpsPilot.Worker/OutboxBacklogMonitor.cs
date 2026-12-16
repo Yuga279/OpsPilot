@@ -34,9 +34,11 @@ public sealed class OutboxBacklogMonitor(IConfiguration configuration, ILogger<O
             {
                 _counts = await ReadAsync(connectionString, stoppingToken);
             }
-            catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
-                // Keep the last counts; readiness reports the outage.
+                // Keep the last counts; readiness reports the outage. A metrics feed must never stop the worker: an
+                // unhandled exception here would end the host (BackgroundServiceExceptionBehavior.StopHost), so even a
+                // malformed connection string (ArgumentException from Npgsql) is only logged.
                 logger.LogWarning("Outbox backlog could not be read ({Error}).", exception.GetType().Name);
             }
             try

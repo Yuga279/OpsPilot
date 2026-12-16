@@ -344,11 +344,11 @@ jobs:
           probe opspilot-api opspilot-api:ci 18080 \
             -e PORT=18080 \
             -e ASPNETCORE_ENVIRONMENT=Production \
-            -e ConnectionStrings__Default="Server=127.0.0.1,1433;Database=OpsPilot;User Id=sa;Password=unused;Encrypt=False" \
+            -e ConnectionStrings__Default="Host=127.0.0.1;Port=5432;Database=opspilot;Username=opspilot;Password=unused" \
             -e Frontend__Origin="https://app.example.com" \
             -e Auth__Oidc__Authority="https://idp.example.test" \
             -e Auth__Oidc__ClientId="opspilot-web"
           probe opspilot-worker opspilot-worker:ci 18081 \
             -e PORT=18081 \
             -e ASPNETCORE_ENVIRONMENT=Production \
-            -e ConnectionStrings__Default="Server=127.0.0.1,1433;Database=OpsPilot;User Id=sa;Password=unused;Encrypt=False"
+            -e ConnectionStrings__Default="Host=127.0.0.1;Port=5432;Database=opspilot;Username=opspilot;Password=unused"
