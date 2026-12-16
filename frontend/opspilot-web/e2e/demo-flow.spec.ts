@@ -47,6 +47,11 @@ test('an engineer investigates, an approver approves the rollback, recovery is v
   await page.goto(incidentUrl)
   const action = page.getByRole('region', { name: 'Action and verification' })
   await expect(action).toContainText('The service recovered.', { timeout: 120_000 })
+  // The investigation's Progress panel follows the same remediation, without a reload.
+  await expect(page.locator('[data-step="AWAIT_APPROVAL"]')).toContainText('Approved')
+  await expect(page.locator('[data-step="EXECUTE_ACTION"]')).toContainText('Succeeded')
+  await expect(page.locator('[data-step="VERIFY_RECOVERY"]')).toContainText('Recovered')
+  await expect(page.locator('[data-step="GENERATE_REPORT"]')).toContainText('Ready', { timeout: 60_000 })
 
   await page.goto(`${incidentUrl}/report`)
   await expect(page.getByRole('heading', { name: 'Incident report' })).toBeVisible()

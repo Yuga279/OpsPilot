@@ -128,9 +128,10 @@ action. Show actual test results with the matching metrics and traces.
   prompt injection) plus the Phase 5 approval-binding suite: 491 .NET tests
   passed, 18 SQL-only skipped, on 2026-12-15; Python injection and namespace
   tests pass.
-- [ ] Playwright smoke test passes in CI. It passes locally against the
-  end-to-end stack (2026-12-15, twice); the `e2e` CI job is added but has not
-  run on GitHub yet.
+- [x] Playwright smoke test passes in CI. The `e2e` job passed on GitHub
+  Actions on 2026-12-16 (PR #6, run 49721031671) on Ubuntu against a SQL
+  Server service container, together with the `failure-injection`,
+  `dependency-audit` and `secret-scan` jobs.
 - [x] Threat model and final documentation complete.
   [Threat model](../threat-model/README.md),
   [demo script](../operations/demo-script.md),

@@ -7,6 +7,8 @@ import { ActionPanel } from './ActionPanel'
 import { ApprovalPage } from './ApprovalPage'
 import { ApprovalsInboxPage } from './ApprovalsInboxPage'
 import { AuditPage } from './AuditPage'
+import { deriveRemediationSteps } from './progress'
+import type { RemediationSnapshot } from './progress'
 import { RemediationPanel } from './RemediationPanel'
 import { ReportPage } from './ReportPage'
 import type {
@@ -288,5 +290,103 @@ describe('routing', () => {
     expect(parseRoute('#incidents/i1/report/x')).toEqual({ name: 'not-found' })
     expect(sectionOf(parseRoute('#approvals/a1'))).toBe('approvals')
     expect(sectionOf(parseRoute('#incidents/i1/audit'))).toBe('incidents')
+  })
+})
+
+
+describe('remediation rows of the investigation progress', () => {
+  const rollback = plan({ actionType: 'RollbackDeployment', riskLevel: 'R4' })
+  const verification = {
+    id: 'ver-1', actionId: 'act-1', outcome: 'Recovered', reason: 'ok', baseline: null, post: null,
+    healthy: { errorRatePercent: 1, p95Ms: 300, poolUtilizationPercent: 50, health: 'Healthy' }, criteria: [], evidenceIds: [],
+    verifiedAtUtc: new Date().toISOString(),
+  }
+  const report = { id: 'rep-1', incidentId: 'inc-1', version: 1, status: 'Ready', trigger: 'Verification', facts: null, narrative: null,
+    markdown: null, provider: null, model: null, errorMessage: null, createdAtUtc: '2026-12-10T10:00:00Z', generatedAtUtc: null } as ReportResponse
+  const snap = (items: RemediationOverviewResponse['items'], r: RemediationSnapshot['report'] = undefined): RemediationSnapshot =>
+    ({ overview: overview({ items }), report: r })
+  const texts = (s: RemediationSnapshot | null, taskId = 'task-1') =>
+    Object.values(deriveRemediationSteps(s, taskId)).map(v => `${v.state}:${v.text}`)
+
+  it('points to the Remediation section until its data has loaded', () => {
+    expect(texts(null)).toEqual(Array(5).fill('pending:See Remediation'))
+  })
+
+  it('shows nothing requested, including for a plan from another investigation', () => {
+    expect(texts(snap([]))).toEqual(Array(5).fill('pending:Not requested'))
+    expect(texts(snap([{ plan: rollback, approval: approval(), action: null }]), 'task-2')).toEqual(Array(5).fill('pending:Not requested'))
+  })
+
+  it('follows the lifecycle from approval to the report', () => {
+    expect(texts(snap([{ plan: rollback, approval: approval(), action: null }]))).toEqual([
+      'done:R4 · approval required', 'running:Awaiting approver', 'pending:Waiting', 'pending:Waiting', 'pending:Waiting'])
+    expect(texts(snap([{ plan: rollback, approval: approval({ status: 'Approved' }), action: action({ status: 'Executing' }) }]))).toEqual([
+      'done:R4 · approval required', 'done:Approved', 'running:Running', 'pending:Waiting', 'pending:Waiting'])
+    expect(texts(snap([{ plan: rollback, approval: approval({ status: 'Approved' }), action: action({ status: 'Unknown' }) }]))[2]).toBe('running:Checking the result')
+    expect(texts(snap([{ plan: rollback, approval: approval({ status: 'Approved' }), action: action() }])).slice(2)).toEqual([
+      'done:Succeeded', 'running:Verifying', 'pending:Waiting'])
+    const verified = [{ plan: rollback, approval: approval({ status: 'Approved' }), action: action({ verification }) }]
+    expect(texts(snap(verified, null)).slice(3)).toEqual(['done:Recovered', 'running:Writing'])
+    expect(texts(snap(verified, { ...report, status: 'Generating' })).slice(3)).toEqual(['done:Recovered', 'running:Writing'])
+    expect(texts(snap(verified, report)).slice(3)).toEqual(['done:Recovered', 'done:Ready'])
+  })
+
+  it('stops at a rejected approval, a failed action or a failed recovery', () => {
+    expect(texts(snap([{ plan: rollback, approval: approval({ status: 'Rejected' }), action: null }])).slice(1)).toEqual([
+      'failed:Rejected', 'pending:Skipped', 'pending:Skipped', 'pending:Skipped'])
+    expect(texts(snap([{ plan: rollback, approval: approval({ status: 'Approved' }), action: action({ status: 'Failed' }) }])).slice(2)).toEqual([
+      'failed:Failed', 'pending:Skipped', 'pending:Skipped'])
+    const notRecovered = action({ verification: { ...verification, outcome: 'NotRecovered' } })
+    expect(texts(snap([{ plan: rollback, approval: approval({ status: 'Approved' }), action: notRecovered }], report))[3]).toBe('failed:Not recovered')
+    expect(texts(snap([{ plan: plan({ requiresApproval: false, riskLevel: 'R1' }), approval: null, action: action({ status: 'Pending' }) }])).slice(0, 3)).toEqual([
+      'done:R1 · no approval needed', 'done:Not needed', 'running:Queued'])
+  })
+
+  it('shares every refresh, and picks up an approval made elsewhere within one poll', async () => {
+    let decided = false
+    mockApi({
+      'GET /api/incidents/inc-1/remediation': () => overview({
+        incidentStatus: decided ? 'Remediating' : 'AwaitingApproval',
+        items: [{ plan: rollback, approval: approval({ status: decided ? 'Approved' : 'Pending' }), action: decided ? action({ status: 'Executing' }) : null }],
+      }),
+    })
+    const snapshots: RemediationSnapshot[] = []
+    render(<RemediationPanel incidentId="inc-1" incidentStatus="AwaitingApproval" me={engineer} onSnapshot={s => snapshots.push(s)} />)
+    await waitFor(() => expect(snapshots).toHaveLength(1))
+    expect(texts(snapshots[0])[1]).toBe('running:Awaiting approver')
+    decided = true
+    await waitFor(() => expect(texts(snapshots.at(-1)!)[1]).toBe('done:Approved'), { timeout: 4000 })
+    expect(texts(snapshots.at(-1)!)[2]).toBe('running:Running')
+  })
+
+  it('looks up the report only after verification, treating 404 as not written yet', async () => {
+    let reportReady = false
+    const fetchMock = mockApi({
+      'GET /api/incidents/inc-1/remediation': () => overview({
+        incidentStatus: 'Resolved',
+        items: [{ plan: rollback, approval: approval({ status: 'Approved' }), action: action({ verification }) }],
+      }),
+      'GET /api/incidents/inc-1/report': () => reportReady ? report : json({ type: 'report-not-found' }, 404),
+    })
+    const snapshots: RemediationSnapshot[] = []
+    render(<RemediationPanel incidentId="inc-1" incidentStatus="Resolved" me={engineer} onSnapshot={s => snapshots.push(s)} />)
+    await waitFor(() => expect(snapshots).toHaveLength(1))
+    expect(snapshots[0].report).toBeNull()
+    expect(texts(snapshots[0])[4]).toBe('running:Writing')
+    reportReady = true
+    // The panel keeps refreshing while the report is outstanding.
+    await waitFor(() => expect(texts(snapshots.at(-1)!)[4]).toBe('done:Ready'), { timeout: 4000 })
+    expect(fetchMock.mock.calls.some(([input]) => input.toString().endsWith('/report'))).toBe(true)
+  })
+
+  it('does not ask for a report before recovery is verified', async () => {
+    const fetchMock = mockApi({
+      'GET /api/incidents/inc-1/remediation': () => overview({ items: [{ plan: rollback, approval: approval(), action: null }] }),
+    })
+    const snapshots: RemediationSnapshot[] = []
+    render(<RemediationPanel incidentId="inc-1" incidentStatus="AwaitingApproval" me={engineer} onSnapshot={s => snapshots.push(s)} />)
+    await waitFor(() => expect(snapshots).toHaveLength(1))
+    expect(snapshots[0].report).toBeUndefined()
+    expect(fetchMock.mock.calls.some(([input]) => input.toString().endsWith('/report'))).toBe(false)
   })
 })

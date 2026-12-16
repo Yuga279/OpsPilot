@@ -2,7 +2,9 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
+import type { RemediationSnapshot } from '../remediation/progress'
 import { InvestigationPanel } from './InvestigationPanel'
+import { ProgressPanel } from './ProgressPanel'
 import type { EvidenceResponse, HypothesisResponse, InvestigationEventResponse, TaskResponse } from './types'
 
 const engineer: Me = { userId: 'u2', tenantId: 't1', displayName: 'Eng', email: 'e@demo.local', role: 'Engineer' }
@@ -170,15 +172,16 @@ describe('start button', () => {
 })
 
 describe('progress and streaming', () => {
-  it('updates steps from SSE events, shows Phase 5 steps and the fallback notice', async () => {
+  it('updates steps from SSE events, points remediation steps to Remediation and shows the fallback notice', async () => {
     mockApi({ 'GET /api/incidents/inc-1/investigations': () => list(task()), 'GET /api/incidents/inc-1/evidence': () => noEvidence })
     renderPanel()
     await screen.findByText('Progress')
     const es = await FakeEventSource.opened()
     const step = (name: string) => document.querySelector(`[data-step="${name}"]`) as HTMLElement
     expect(within(step('TRIAGE')).getByText('Pending')).toBeInTheDocument()
-    expect(within(step('EVALUATE_POLICY')).getByText('Pending — Phase 5')).toBeInTheDocument()
-    expect(screen.getAllByText('Pending — Phase 5')).toHaveLength(5)
+    expect(within(step('EVALUATE_POLICY')).getByText('See Remediation')).toBeInTheDocument()
+    expect(screen.getAllByText('See Remediation')).toHaveLength(5)
+    expect(screen.getByRole('button', { name: 'Go to Remediation' })).toBeInTheDocument()
 
     act(() => { es.emit('StepStarted', event(1, 'StepStarted', 'TRIAGE')) })
     expect(within(step('TRIAGE')).getByText('Running')).toBeInTheDocument()
@@ -481,5 +484,37 @@ describe('results', () => {
     cleanup()
     succeeded({ proposal: null, proposalRejected: true })
     expect(await screen.findByText(/rejected by validation/)).toBeInTheDocument()
+  })
+})
+
+
+describe('remediation rows', () => {
+  it('render the shared remediation state and update when it changes', () => {
+    const plan = {
+      id: 'plan-1', incidentId: 'inc-1', sourceTaskId: 'task-1', version: 1, actionType: 'RollbackDeployment', targetService: 'payment-api',
+      environment: 'Production', parameters: {}, proposedParameters: {}, riskLevel: 'R4', requiresApproval: true, actionHash: 'h',
+      rationale: '', hypothesisRank: 1, justification: null, status: 'Requested', requestedByUserId: 'u2', requestedByName: null,
+      createdAtUtc: '2026-12-10T10:00:00Z', updatedAtUtc: '2026-12-10T10:00:00Z',
+    }
+    const snapshot = (approvalStatus: string): RemediationSnapshot => ({
+      report: undefined,
+      overview: {
+        incidentStatus: 'AwaitingApproval', attemptsUsed: 1, maxAttempts: 3, proposal: null,
+        items: [{ plan, approval: { status: approvalStatus } as never, action: null }],
+      } as unknown as RemediationSnapshot['overview'],
+    })
+    const props = { task: task({ status: 'Succeeded' }), events: [], streamState: 'ended' as const, canCancel: false, cancelling: false, cancelError: '', onCancel: () => {} }
+    const { rerender, container } = render(<ProgressPanel {...props} remediation={snapshot('Pending')} />)
+    const row = (step: string) => container.querySelector(`[data-step="${step}"]`) as HTMLElement
+
+    expect(within(row('EVALUATE_POLICY')).getByText('R4 · approval required')).toBeInTheDocument()
+    expect(row('EVALUATE_POLICY')).toHaveClass('investigation-step-done')
+    expect(within(row('AWAIT_APPROVAL')).getByText('Awaiting approver')).toBeInTheDocument()
+    expect(row('AWAIT_APPROVAL')).toHaveClass('investigation-step-running')
+
+    rerender(<ProgressPanel {...props} remediation={snapshot('Rejected')} />)
+    expect(within(row('AWAIT_APPROVAL')).getByText('Rejected')).toBeInTheDocument()
+    expect(row('AWAIT_APPROVAL')).toHaveClass('investigation-step-failed')
+    expect(within(row('EXECUTE_ACTION')).getByText('Skipped')).toBeInTheDocument()
   })
 })

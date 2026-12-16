@@ -62,7 +62,8 @@ development machine:
   against a disposable database, and the Playwright smoke test
   (`frontend/opspilot-web/e2e/demo-flow.spec.ts`) passed in 15 s with the test
   model.
-- Not yet verified: the `e2e` and `failure-injection` CI jobs have not run on
-  GitHub, and the scripts have not run on Linux. The crash and restart tests
-  run in-process; no test kills a real OS process or stops SQL Server
-  mid-transaction.
+- CI: the `e2e` and `failure-injection` jobs passed on GitHub Actions on
+  2026-12-16 (PR #6, run 49721031671) on Ubuntu with a SQL Server service
+  container, so the scripts also work on Linux.
+- Not yet verified: the crash and restart tests run in-process; no test kills
+  a real OS process or stops SQL Server mid-transaction.
