@@ -17,6 +17,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
     private string? _databaseName;
     private string? _connectionString;
 
+    [Trait("Category", "FailureInjection")]
     [SqlServerFact]
     public async Task Concurrent_claims_never_return_the_same_message()
     {
@@ -44,6 +45,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         Assert.Empty(claimed.Select(message => message.Id).Intersect(remaining.Select(message => message.Id)));
     }
 
+    [Trait("Category", "FailureInjection")]
     [SqlServerFact]
     public async Task Retry_attempts_are_bounded_and_final_failure_is_dead_lettered()
     {
@@ -69,6 +71,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
             "worker-after-final-failure", 1, 5, TimeSpan.FromMinutes(1), CancellationToken.None));
     }
 
+    [Trait("Category", "FailureInjection")]
     [SqlServerFact]
     public async Task Retry_delay_prevents_reclaim_until_the_message_is_available()
     {
@@ -93,6 +96,7 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         Assert.Equal(2, retry.Attempts);
     }
 
+    [Trait("Category", "FailureInjection")]
     [SqlServerFact]
     public async Task Expired_lease_is_reclaimed_and_stale_owner_cannot_complete_it()
     {
@@ -192,6 +196,55 @@ public sealed class SqlOutboxStoreTests : IAsyncLifetime
         Assert.Equal(traceId, workerSpan.TraceId);
         Assert.Equal(parentSpanId, workerSpan.ParentSpanId);
         Assert.Equal(2, (await ReadMessageAsync(id)).Status);
+    }
+
+    [SqlServerFact]
+    [Trait("Category", "FailureInjection")]
+    public async Task A_pending_message_survives_a_worker_outage_and_is_delivered_after_a_restart()
+    {
+        var id = Guid.NewGuid();
+        await InsertMessagesAsync([id]);
+        var configuration = (string? connection) => new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = connection,
+                ["Integrations:RagBaseUrl"] = "http://rag.test",
+                ["ServiceTokens:DotNetWorkerToRag"] = "worker-token"
+            })
+            .Build();
+
+        // First worker: the database is unreachable. It must keep running and must not touch the message.
+        var unreachable = "Server=127.0.0.1,1;Database=nope;User Id=sa;Password=x;Connect Timeout=1;Encrypt=False";
+        var down = new WorkerService(NullLogger<WorkerService>.Instance, configuration(unreachable),
+            new FixedHttpClientFactory(new HttpClient(new TraceCapturingHandler())));
+        await down.StartAsync(CancellationToken.None);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.False(down.ExecuteTask!.IsCompleted, "The worker must survive a database outage.");
+        await down.StopAsync(CancellationToken.None);
+        var untouched = await ReadMessageAsync(id);
+        Assert.Equal(0, untouched.Status);
+        Assert.Equal(0, untouched.Attempts);
+
+        // Restart against the recovered database: the message is still there and is delivered once.
+        var handler = new TraceCapturingHandler();
+        var restarted = new WorkerService(NullLogger<WorkerService>.Instance, configuration(_connectionString),
+            new FixedHttpClientFactory(new HttpClient(handler)));
+        await restarted.StartAsync(CancellationToken.None);
+        try
+        {
+            await handler.TraceParent.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while ((await ReadMessageAsync(id)).Status != 2 && DateTime.UtcNow < deadline)
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+        finally
+        {
+            await restarted.StopAsync(CancellationToken.None);
+        }
+
+        var delivered = await ReadMessageAsync(id);
+        Assert.Equal(2, delivered.Status);
+        Assert.Equal(1, delivered.Attempts);
     }
 
     public async Task InitializeAsync()

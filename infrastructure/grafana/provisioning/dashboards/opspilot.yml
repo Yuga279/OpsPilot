@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: OpsPilot
+    folder: OpsPilot
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      # Start-Monitoring.ps1 sets OPSPILOT_GRAFANA_DASHBOARDS to infrastructure/grafana/dashboards.
+      path: $OPSPILOT_GRAFANA_DASHBOARDS

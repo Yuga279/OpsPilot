@@ -17,7 +17,7 @@ public static class AuthorizationPolicies
                                         .Build();
         options.AddPolicy(Viewer, policy => policy.RequireRole(nameof(Role.Viewer), nameof(Role.Engineer), nameof(Role.Approver), nameof(Role.Admin)));
         options.AddPolicy(Engineer, policy => policy.RequireRole(nameof(Role.Engineer), nameof(Role.Approver), nameof(Role.Admin)));
-        options.AddPolicy(Approver, policy => policy.RequireRole(nameof(Role.Approver), nameof(Role.Admin)));
+        options.AddPolicy(Approver, policy => policy.RequireRole(nameof(Role.Approver)));
         options.AddPolicy(Admin, policy => policy.RequireRole(nameof(Role.Admin)));
     }
 }

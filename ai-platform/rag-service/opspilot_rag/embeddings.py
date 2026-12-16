@@ -19,6 +19,7 @@ from opspilot_rag.errors import (
     provider_rejected,
     provider_unavailable,
 )
+from opspilot_rag.faults import FaultTransport
 from opspilot_rag.settings import Settings
 
 InputType = Literal["query", "document"]
@@ -171,7 +172,7 @@ class ProviderEmbedder:
         dimension = self._configuration.embedding_dimension or 0
         batch_size = self._configuration.embedding_batch_size
         vectors: list[list[float]] = []
-        client = self._client or httpx.AsyncClient(timeout=self._configuration.embedding_timeout_seconds)
+        client = self._client or self._new_client()
         try:
             for start in range(0, len(texts), batch_size):
                 if start and self._configuration.embedding_batch_delay_seconds:
@@ -191,6 +192,11 @@ class ProviderEmbedder:
             if self._client is None:
                 await client.aclose()
         return vectors
+
+    def _new_client(self) -> httpx.AsyncClient:
+        plan = self._configuration.fault_plan
+        transport = FaultTransport("embedding", plan) if plan.has("embedding") else None  # ADR 0015
+        return httpx.AsyncClient(timeout=self._configuration.embedding_timeout_seconds, transport=transport)
 
     async def _call(
         self, batch: list[str], input_type: InputType, client: httpx.AsyncClient

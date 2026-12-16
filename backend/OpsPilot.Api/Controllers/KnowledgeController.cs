@@ -79,6 +79,13 @@ public sealed class KnowledgeController(
     [RequestSizeLimit(MultipartLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = MultipartLimit)]
     [Consumes("multipart/form-data")]
+    [ProducesResponseType<KnowledgeDocumentResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<KnowledgeDocumentResponse>> Upload([FromForm] UploadForm form, CancellationToken cancellationToken)
     {
         if (TenantId() is not Guid tenantId || UserId() is not Guid userId)
@@ -164,6 +171,8 @@ public sealed class KnowledgeController(
 
     [HttpGet("documents")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<KnowledgeDocumentPage>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<KnowledgeDocumentPage>> List(
         [FromQuery] string? status,
         [FromQuery] int page = 1,
@@ -196,6 +205,8 @@ public sealed class KnowledgeController(
 
     [HttpGet("documents/{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<KnowledgeDocumentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<KnowledgeDocumentResponse>> Get(Guid id, CancellationToken cancellationToken)
     {
         var document = await db.KnowledgeDocuments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -204,6 +215,9 @@ public sealed class KnowledgeController(
 
     [HttpDelete("documents/{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType<KnowledgeDocumentResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<KnowledgeDocumentResponse>> Delete(Guid id, CancellationToken cancellationToken)
     {
         if (TenantId() is not Guid tenantId)
@@ -228,6 +242,9 @@ public sealed class KnowledgeController(
 
     [HttpPost("documents/{id:guid}/reindex")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType<KnowledgeDocumentResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<KnowledgeDocumentResponse>> Reindex(Guid id, CancellationToken cancellationToken)
     {
         if (TenantId() is not Guid tenantId)
@@ -248,6 +265,8 @@ public sealed class KnowledgeController(
 
     [HttpPost("reindex")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType<ReindexAllResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ReindexAllResponse>> ReindexAll(CancellationToken cancellationToken)
     {
         if (TenantId() is not Guid tenantId)
@@ -268,6 +287,11 @@ public sealed class KnowledgeController(
     [HttpPost("search")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
     [EnableRateLimiting(SearchRateLimitPolicy)]
+    [ProducesResponseType<SearchResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status504GatewayTimeout)]
     public async Task<ActionResult<SearchResponse>> Search(SearchRequest request, CancellationToken cancellationToken)
     {
         if (TenantId() is not Guid tenantId)

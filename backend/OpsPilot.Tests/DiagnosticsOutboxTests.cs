@@ -12,6 +12,7 @@ namespace OpsPilot.Tests;
 
 public sealed class DiagnosticsOutboxTests
 {
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Ping_persists_audit_and_outbox_with_the_same_context()
     {

@@ -1,170 +1,1131 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "OpsPilot Agent Runtime Internal API", "version": "1.0.0" },
+  "info": {
+    "title": "OpsPilot Agent Runtime Internal API",
+    "version": "1.0.0"
+  },
   "paths": {
     "/internal/v1/diagnostics/ping": {
       "post": {
+        "summary": "Echo the internal request context (caller dotnet-worker only). Used to verify service wiring.",
+        "responses": {
+          "200": {
+            "description": "Context echo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Diagnostic Ping Internal V1 Diagnostics Ping Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing context headers (missing_headers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid service token"
+          }
+        },
         "parameters": [
-          { "name": "X-Correlation-Id", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "X-Request-Id", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "X-Tenant-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "traceparent", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "X-Service-Name",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dotnet-worker"
+              ]
+            },
+            "description": "Caller: dotnet-worker"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Trusted tenant of the run; never read from the body"
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "W3C trace context"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "responses": { "200": { "description": "Context echo" }, "400": { "description": "Missing context" }, "401": { "description": "Invalid service token" } }
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "x-allowed-callers": [
+          "dotnet-worker"
+        ]
       }
     },
     "/v1/investigations": {
       "post": {
         "summary": "Start or resume an investigation run (caller dotnet-worker only). Authentication: X-Service-Name dotnet-worker plus Authorization Bearer token. Idempotent by task_id; the tenant comes from X-Tenant-Id, never from the body or the model. The run is asynchronous: events and the final result are posted back to the .NET internal API. The worker call times out client-side and retries transport errors, 408, 429 and 5xx with the same Idempotency-Key; a run is cancelled by the cancellation_requested flag returned by the event callback, not by this route.",
-        "parameters": [
-          { "name": "X-Service-Name", "in": "header", "required": true, "description": "Caller: dotnet-worker", "schema": { "type": "string", "enum": ["dotnet-worker"] } },
-          { "name": "X-Correlation-Id", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "X-Request-Id", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "X-Tenant-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "traceparent", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
-        ],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvestigationRequest" } } } },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "202": { "description": "accepted (new or resumed from a stored checkpoint), running (already in this process) or completed (finished checkpoint; the stored result callback is re-posted)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvestigationAccepted" } } } },
-          "400": { "description": "Missing context headers (missing_headers) or invalid body (invalid_fields)" },
-          "401": { "description": "Missing or invalid service token" },
-          "403": { "description": "Caller may not use this route" },
-          "409": { "description": "The task belongs to a different tenant" },
-          "503": { "description": "Runtime or model provider not configured (missing_configuration lists setting names only)" }
-        }
+          "202": {
+            "description": "accepted (new or resumed from a stored checkpoint), running (already in this process) or completed (finished checkpoint; the stored result callback is re-posted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing context headers (missing_headers) or invalid body (invalid_fields)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid service token"
+          },
+          "403": {
+            "description": "Caller may not use this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task belongs to a different tenant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Runtime or model provider not configured (detail.status not_ready; missing_configuration lists setting names only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Service-Name",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dotnet-worker"
+              ]
+            },
+            "description": "Caller: dotnet-worker"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Trusted tenant of the run; never read from the body"
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "W3C trace context"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "x-allowed-callers": [
+          "dotnet-worker"
+        ]
       }
     },
     "/v1/reports": {
       "post": {
         "summary": "Write the narrative of an incident report (caller dotnet-worker only). Synchronous: one structured model call with one retry on invalid output, bounded by limits.llm_timeout_seconds. The facts come from the .NET API; the model writes only the summary, outstanding risks and follow-up recommendations. Every referenced_ids entry is an ID from the request, and no GUID in the text is outside the request's IDs.",
-        "parameters": [
-          { "name": "X-Service-Name", "in": "header", "required": true, "description": "Caller: dotnet-worker", "schema": { "type": "string", "enum": ["dotnet-worker"] } },
-          { "name": "X-Correlation-Id", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "X-Request-Id", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "X-Tenant-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "traceparent", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
-        ],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReportRequest" } } } },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "200": { "description": "Validated narrative and the provider and model that answered", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReportResponse" } } } },
-          "400": { "description": "Missing context headers (missing_headers) or invalid body (invalid_fields)" },
-          "401": { "description": "Missing or invalid service token" },
-          "403": { "description": "Caller may not use this route" },
-          "502": { "description": "detail.code is invalid_model_output (still invalid after one retry) or model_unavailable (provider failure or timeout); detail.message never contains model output" },
-          "503": { "description": "Runtime or model provider not configured (detail.status not_ready, missing_configuration lists setting names only)" }
-        }
+          "200": {
+            "description": "Validated narrative and the provider and model that answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing context headers (missing_headers) or invalid body (invalid_fields)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid service token"
+          },
+          "403": {
+            "description": "Caller may not use this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "detail.code is invalid_model_output (still invalid after one retry) or model_unavailable (provider failure or timeout); detail.message never contains model output",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Runtime or model provider not configured (detail.status not_ready; missing_configuration lists setting names only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Service-Name",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dotnet-worker"
+              ]
+            },
+            "description": "Caller: dotnet-worker"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Request-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Trusted tenant of the run; never read from the body"
+          },
+          {
+            "name": "traceparent",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "W3C trace context"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "serviceToken": []
+          }
+        ],
+        "x-allowed-callers": [
+          "dotnet-worker"
+        ]
       }
     }
   },
   "components": {
     "schemas": {
-      "InvestigationRequest": {
-        "type": "object",
-        "required": ["task_id", "deadline_utc", "incident", "services"],
-        "properties": {
-          "task_id": { "type": "string", "format": "uuid" },
-          "attempt": { "type": "integer", "minimum": 1, "default": 1 },
-          "next_sequence": { "type": "integer", "minimum": 1, "default": 1, "description": "First event sequence the runtime may use" },
-          "deadline_utc": { "type": "string", "format": "date-time" },
-          "incident": { "$ref": "#/components/schemas/IncidentSnapshot" },
-          "services": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/components/schemas/ServiceRef" } },
-          "limits": { "$ref": "#/components/schemas/Limits" }
-        }
-      },
       "IncidentSnapshot": {
-        "type": "object",
-        "required": ["id", "title"],
         "properties": {
-          "id": { "type": "string" },
-          "number": { "type": ["string", "null"] },
-          "title": { "type": "string", "maxLength": 500 },
-          "description": { "type": ["string", "null"], "maxLength": 20000 },
-          "severity": { "type": ["string", "null"] },
-          "environment": { "type": ["string", "null"] },
-          "service_key": { "type": ["string", "null"] },
-          "created_at_utc": { "type": ["string", "null"] }
-        }
-      },
-      "ServiceRef": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "service_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Key"
+          },
+          "created_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At Utc"
+          }
+        },
         "type": "object",
-        "required": ["key"],
-        "properties": { "key": { "type": "string", "minLength": 1, "maxLength": 100 }, "name": { "type": "string", "maxLength": 200, "default": "" } }
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "IncidentSnapshot"
+      },
+      "InvestigationAccepted": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "running",
+              "completed"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "state"
+        ],
+        "title": "InvestigationAccepted"
+      },
+      "InvestigationRequest": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Attempt",
+            "default": 1
+          },
+          "next_sequence": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Next Sequence",
+            "default": 1
+          },
+          "deadline_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deadline Utc"
+          },
+          "incident": {
+            "$ref": "#/components/schemas/IncidentSnapshot"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRef"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Services"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "deadline_utc",
+          "incident",
+          "services"
+        ],
+        "title": "InvestigationRequest"
       },
       "Limits": {
-        "type": "object",
         "properties": {
-          "recursion_limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 25 },
-          "max_evidence_loops": { "type": "integer", "minimum": 0, "maximum": 10, "default": 1 },
-          "llm_node_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 600, "default": 60 },
-          "evidence_call_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 120, "default": 10 },
-          "max_llm_calls": { "type": "integer", "minimum": 1, "maximum": 100, "default": 8 }
-        }
+          "recursion_limit": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Recursion Limit",
+            "default": 25
+          },
+          "max_evidence_loops": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Max Evidence Loops",
+            "default": 1
+          },
+          "llm_node_timeout_seconds": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Llm Node Timeout Seconds",
+            "default": 60
+          },
+          "evidence_call_timeout_seconds": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Evidence Call Timeout Seconds",
+            "default": 10
+          },
+          "max_llm_calls": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Llm Calls",
+            "default": 8
+          }
+        },
+        "type": "object",
+        "title": "Limits"
       },
-      "ReportRequest": {
-        "type": "object",
-        "required": ["report_id", "incident"],
+      "ReportAction": {
         "properties": {
-          "report_id": { "type": "string", "format": "uuid" },
-          "incident": { "$ref": "#/components/schemas/ReportIncident" },
-          "facts": { "$ref": "#/components/schemas/ReportFacts" },
-          "limits": { "type": "object", "properties": { "llm_timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 600, "default": 60 } } }
-        }
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "action_type": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Action Type"
+          },
+          "target_service": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Target Service"
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Status"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action_type",
+          "target_service",
+          "status"
+        ],
+        "title": "ReportAction"
       },
-      "ReportIncident": {
-        "type": "object",
-        "required": ["id", "title"],
+      "ReportApproval": {
         "properties": {
-          "id": { "type": "string", "minLength": 1, "maxLength": 100 },
-          "number": { "type": ["string", "null"] },
-          "title": { "type": "string", "maxLength": 500 },
-          "severity": { "type": ["string", "null"] },
-          "environment": { "type": ["string", "null"] },
-          "status": { "type": ["string", "null"] },
-          "service_key": { "type": ["string", "null"] }
-        }
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Status"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "ReportApproval"
+      },
+      "ReportEvidence": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Kind"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "summary"
+        ],
+        "title": "ReportEvidence"
       },
       "ReportFacts": {
-        "type": "object",
-        "description": "Every list may be empty and verification may be null. Item fields: hypotheses {id, rank, title, statement, confidence}; evidence {id, kind, summary}; actions {id, action_type, target_service, status, parameters}; approvals {id, status, comment}; verification {action_id, outcome, reason}; timeline {at_utc, summary}; runbook_references {chunk_id, document_title, heading_path}. Unknown fields are ignored.",
         "properties": {
-          "hypotheses": { "type": "array", "maxItems": 50, "items": { "type": "object" } },
-          "evidence": { "type": "array", "maxItems": 200, "items": { "type": "object" } },
-          "actions": { "type": "array", "maxItems": 20, "items": { "type": "object" } },
-          "approvals": { "type": "array", "maxItems": 20, "items": { "type": "object" } },
-          "verification": { "type": ["object", "null"] },
-          "timeline": { "type": "array", "maxItems": 200, "items": { "type": "object" } },
-          "runbook_references": { "type": "array", "maxItems": 50, "items": { "type": "object" } }
-        }
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/ReportHypothesis"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Hypotheses"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ReportEvidence"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Evidence"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ReportAction"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Actions"
+          },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/ReportApproval"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Approvals"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportVerification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/ReportTimelineEntry"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Timeline"
+          },
+          "runbook_references": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRunbookReference"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Runbook References"
+          }
+        },
+        "type": "object",
+        "title": "ReportFacts",
+        "description": "Every list may be empty and verification may be null. Item fields: hypotheses {id, rank, title, statement, confidence}; evidence {id, kind, summary}; actions {id, action_type, target_service, status, parameters}; approvals {id, status, comment}; verification {action_id, outcome, reason}; timeline {at_utc, summary}; runbook_references {chunk_id, document_title, heading_path}. Unknown fields are ignored."
+      },
+      "ReportHypothesis": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "rank": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Rank"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Title"
+          },
+          "statement": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Statement"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rank",
+          "title",
+          "statement",
+          "confidence"
+        ],
+        "title": "ReportHypothesis"
+      },
+      "ReportIncident": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Title"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "service_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ReportIncident"
+      },
+      "ReportLimits": {
+        "properties": {
+          "llm_timeout_seconds": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Llm Timeout Seconds",
+            "default": 60
+          }
+        },
+        "type": "object",
+        "title": "ReportLimits"
+      },
+      "ReportModelUsage": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "fallback": {
+            "type": "boolean",
+            "title": "Fallback",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "ReportModelUsage"
+      },
+      "ReportNarrative": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "outstanding_risks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Outstanding Risks"
+          },
+          "follow_up_recommendations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Follow Up Recommendations"
+          },
+          "referenced_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Referenced Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "outstanding_risks",
+          "follow_up_recommendations",
+          "referenced_ids"
+        ],
+        "title": "ReportNarrative"
+      },
+      "ReportRequest": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "incident": {
+            "$ref": "#/components/schemas/ReportIncident"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/ReportFacts"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ReportLimits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id",
+          "incident"
+        ],
+        "title": "ReportRequest"
       },
       "ReportResponse": {
-        "type": "object",
-        "required": ["report_id", "narrative", "model_usage"],
         "properties": {
-          "report_id": { "type": "string" },
+          "report_id": {
+            "type": "string",
+            "title": "Report Id"
+          },
           "narrative": {
-            "type": "object",
-            "required": ["summary", "outstanding_risks", "follow_up_recommendations", "referenced_ids"],
-            "properties": {
-              "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
-              "outstanding_risks": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
-              "follow_up_recommendations": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
-              "referenced_ids": { "type": "array", "items": { "type": "string" } }
-            }
+            "$ref": "#/components/schemas/ReportNarrative"
           },
           "model_usage": {
-            "type": "object",
-            "required": ["provider", "model", "fallback"],
-            "properties": { "provider": { "type": "string" }, "model": { "type": "string" }, "fallback": { "type": "boolean" } }
+            "$ref": "#/components/schemas/ReportModelUsage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id",
+          "narrative",
+          "model_usage"
+        ],
+        "title": "ReportResponse"
+      },
+      "ReportRunbookReference": {
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Chunk Id"
+          },
+          "document_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Title"
+          },
+          "heading_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_id"
+        ],
+        "title": "ReportRunbookReference"
+      },
+      "ReportTimelineEntry": {
+        "properties": {
+          "at_utc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Utc"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary"
+        ],
+        "title": "ReportTimelineEntry"
+      },
+      "ReportVerification": {
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Action Id"
+          },
+          "outcome": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Outcome"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action_id",
+          "outcome",
+          "reason"
+        ],
+        "title": "ReportVerification"
+      },
+      "ServiceError": {
+        "type": "object",
+        "description": "Error body. detail is a message, or an object with status/code/message and missing_configuration.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": true
+              }
+            ]
+          },
+          "missing_headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "invalid_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
-      "InvestigationAccepted": {
+      "ServiceRef": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name",
+            "default": ""
+          }
+        },
         "type": "object",
-        "required": ["task_id", "state"],
-        "properties": { "task_id": { "type": "string" }, "state": { "type": "string", "enum": ["accepted", "running", "completed"] } }
+        "required": [
+          "key"
+        ],
+        "title": "ServiceRef"
+      }
+    },
+    "securitySchemes": {
+      "serviceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "DOTNET_WORKER_TO_AGENT_TOKEN, sent with X-Service-Name: dotnet-worker."
       }
     }
   }

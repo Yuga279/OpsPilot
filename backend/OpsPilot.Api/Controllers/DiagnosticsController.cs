@@ -14,8 +14,10 @@ namespace OpsPilot.Api.Controllers;
 [Authorize(Policy = AuthorizationPolicies.Engineer)]
 public sealed class DiagnosticsController(OpsPilotDbContext db, IAuditWriter audit) : ControllerBase
 {
+    public sealed record PingResponse(Guid MessageId);
+
     [HttpPost("ping")]
-    public async Task<ActionResult<object>> Ping(CancellationToken cancellationToken)
+    public async Task<ActionResult<PingResponse>> Ping(CancellationToken cancellationToken)
     {
         var tenantValue = User.FindFirstValue("tenant_id");
         if (!Guid.TryParse(tenantValue, out var tenantId))
@@ -41,7 +43,7 @@ public sealed class DiagnosticsController(OpsPilotDbContext db, IAuditWriter aud
             Status = OutboxStatus.Pending
         });
         await db.SaveChangesAsync(cancellationToken);
-        return Ok(new { messageId });
+        return Ok(new PingResponse(messageId));
     }
 
     private static string CreateTraceParent()

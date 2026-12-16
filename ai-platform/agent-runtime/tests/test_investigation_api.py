@@ -1,3 +1,4 @@
+import pytest
 import time
 from pathlib import Path
 
@@ -58,6 +59,7 @@ def wait_for(predicate, seconds: float = 10.0) -> None:
     raise AssertionError("condition not reached")
 
 
+@pytest.mark.failure_injection
 def test_post_runs_the_graph_in_the_background_and_is_idempotent(tmp_path: Path) -> None:
     app, backend, model = build(tmp_path)
     with TestClient(app) as client:

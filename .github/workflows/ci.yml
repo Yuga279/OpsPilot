@@ -31,7 +31,10 @@ jobs:
         run: dotnet build backend/OpsPilot.sln --no-restore --configuration Release
       - name: Test
         run: dotnet test backend/OpsPilot.sln --no-build --configuration Release
-      - name: Verify contract snapshots
+      # The drift check for the .NET API is ContractSnapshotTests in the Test step above: it generates both OpenAPI
+      # documents and fails when contracts/public or contracts/internal/opspilot-api-internal.v1.json is stale.
+      # The step below only confirms that every committed snapshot is valid JSON.
+      - name: Verify contract snapshots parse
         shell: pwsh
         run: |
           Get-Content contracts/public/opspilot-api.v1.json | ConvertFrom-Json | Out-Null
@@ -65,7 +68,7 @@ jobs:
       - name: Restore
         run: dotnet restore backend/OpsPilot.Tests/OpsPilot.Tests.csproj
       - name: Run SQL Server integration tests
-        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests"
+        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~RemediationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests|FullyQualifiedName~HostileIncidentSqlTests"
       - name: Exercise release migration CLI against master test database
         shell: pwsh
         run: |
@@ -122,9 +125,192 @@ jobs:
       - name: Test RAG evaluation metrics and datasets
         working-directory: ai-platform
         run: uv run --locked --package opspilot-rag-service python -m pytest evaluation/rag/tests
+      - name: Test investigation evaluation scoring
+        working-directory: ai-platform
+        run: |
+          uv sync --locked --package opspilot-agent-runtime
+          uv run --locked --package opspilot-agent-runtime python -m pytest evaluation/investigation/tests
       - name: Verify RAG contract snapshot
         working-directory: ai-platform
         run: uv run --locked --package opspilot-rag-service python rag-service/scripts/export_openapi.py --check
+      - name: Verify Agent Runtime contract snapshot
+        working-directory: ai-platform
+        run: uv run --locked --package opspilot-agent-runtime python agent-runtime/scripts/export_openapi.py --check
+
+  # The failure-injection suite (ADR 0015, Phase 6): every test tagged Category=FailureInjection or marked
+  # failure_injection, with SQL Server so the outbox, restart and SQL-schema tests run instead of skipping.
+  failure-injection:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: "Local_test_Only!42"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Local_test_Only!42' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 30s
+    env:
+      OPSPILOT_TEST_SQL_CONNECTION: "Server=localhost,1433;Database=master;User Id=sa;Password=Local_test_Only!42;Encrypt=False;TrustServerCertificate=True"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: ai-platform/uv.lock
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      - name: Run the failure-injection suite
+        shell: pwsh
+        run: scripts/Test-FailureInjection.ps1
+      - name: Upload failure-injection results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-injection
+          path: .e2e/failure-injection
+          if-no-files-found: warn
+
+  # One Playwright smoke test of the demo flow against the five apps started on test ports (ADR 0015).
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: "Local_test_Only!42"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Local_test_Only!42' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 30s
+    env:
+      SQLCMDPASSWORD: "Local_test_Only!42"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: npm
+          cache-dependency-path: frontend/opspilot-web/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: ai-platform/uv.lock
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      # Start-E2EStack.ps1 and Stop-E2EStack.ps1 call sqlcmd; install the Microsoft package when the runner image lacks it.
+      - name: Ensure sqlcmd is available
+        run: |
+          if ! command -v sqlcmd >/dev/null 2>&1 && [ ! -x /opt/mssql-tools18/bin/sqlcmd ]; then
+            curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc >/dev/null
+            curl -sSL "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list >/dev/null
+            sudo apt-get update
+            sudo ACCEPT_EULA=Y apt-get install -y mssql-tools18 unixodbc-dev
+          fi
+          echo "/opt/mssql-tools18/bin" >> "$GITHUB_PATH"
+      - name: Install frontend dependencies and the Playwright browser
+        working-directory: frontend/opspilot-web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start the end-to-end stack
+        shell: pwsh
+        run: scripts/Start-E2EStack.ps1 -SqlServer 'localhost,1433' -SqlUser sa
+      - name: Run the Playwright smoke test
+        working-directory: frontend/opspilot-web
+        run: npm run e2e
+      - name: Stop the end-to-end stack
+        if: always()
+        shell: pwsh
+        run: scripts/Stop-E2EStack.ps1
+      - name: Upload the Playwright report and stack logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-diagnostics
+          path: |
+            frontend/opspilot-web/playwright-report
+            frontend/opspilot-web/test-results
+            .e2e/logs
+          if-no-files-found: warn
+
+  # Phase 6 dependency audits. A High or Critical finding fails the job; accepted exceptions are listed in
+  # docs/operations/security-audits.md and must be mirrored here.
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.405
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: npm
+          cache-dependency-path: frontend/opspilot-web/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      - name: npm audit (frontend)
+        working-directory: frontend/opspilot-web
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+      - name: NuGet vulnerability audit (.NET, including transitive packages)
+        run: |
+          dotnet restore backend/OpsPilot.sln
+          dotnet list backend/OpsPilot.sln package --vulnerable --include-transitive | tee nuget-audit.txt
+          if grep -E '^\s*>.*\s(High|Critical)\s' nuget-audit.txt; then
+            echo "::error::High or Critical NuGet vulnerabilities found (listed above)."
+            exit 1
+          fi
+      - name: pip-audit (Python workspace lock file)
+        working-directory: ai-platform
+        run: |
+          uv export --locked --all-packages --no-hashes --no-emit-workspace -o "$RUNNER_TEMP/requirements-audit.txt"
+          # Exceptions are documented in docs/operations/security-audits.md.
+          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements-audit.txt" --disable-pip --no-deps --progress-spinner off \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406 \
+            --ignore-vuln PYSEC-2026-1845
+
+  # Secret scanning over the full git history with a pinned gitleaks release (the gitleaks-action needs a licence for
+  # organisation-owned repositories, so the CLI is downloaded and its checksum verified instead).
+  secret-scan:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.28.0
+      GITLEAKS_SHA256: a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks" gitleaks
+      - name: Scan the repository history
+        run: '"$RUNNER_TEMP/gitleaks/gitleaks" git --redact --verbose --no-banner --exit-code 1'
 
   containers:
     runs-on: ubuntu-latest

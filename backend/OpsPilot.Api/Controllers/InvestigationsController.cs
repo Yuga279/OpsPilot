@@ -34,6 +34,11 @@ public sealed class InvestigationsController(
     [HttpPost("investigations")]
     [Authorize(Policy = AuthorizationPolicies.Engineer)]
     [EnableRateLimiting(StartRateLimitPolicy)]
+    [ProducesResponseType<TaskResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Start(Guid id, CancellationToken cancellationToken)
     {
         if (TenantId() is not Guid tenantId || UserId() is not Guid userId)
@@ -104,6 +109,8 @@ public sealed class InvestigationsController(
 
     [HttpGet("investigations")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<TaskListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> List(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.Incidents.AnyAsync(x => x.Id == id, cancellationToken))
@@ -115,6 +122,8 @@ public sealed class InvestigationsController(
 
     [HttpGet("evidence")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<EvidenceListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Evidence(Guid id, [FromQuery] Guid? taskId, CancellationToken cancellationToken)
     {
         if (!await db.Incidents.AnyAsync(x => x.Id == id, cancellationToken))
@@ -132,6 +141,8 @@ public sealed class InvestigationsController(
 
     [HttpGet("hypotheses")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<HypothesisListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Hypotheses(Guid id, [FromQuery] Guid? taskId, CancellationToken cancellationToken)
     {
         if (!await db.Incidents.AnyAsync(x => x.Id == id, cancellationToken))

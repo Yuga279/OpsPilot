@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$Server = $env:SQLSERVER,
-    [string]$Database = $(if ($env:SQLDATABASE) { $env:SQLDATABASE } else { "OpsPilot" })
+    [string]$Database = $(if ($env:SQLDATABASE) { $env:SQLDATABASE } else { "OpsPilot" }),
+    # A SQL login instead of Windows authentication (CI on Linux); the password comes from SQLCMDPASSWORD.
+    [string]$SqlUser
 )
 
 $ErrorActionPreference = "Stop"
@@ -100,4 +102,8 @@ BEGIN
 END
 "@
 
-& sqlcmd -S $Server -d $Database -E -Q $sql
+[string[]] $authentication = if ($SqlUser) { @('-U', $SqlUser, '-C') } else { @('-E') }
+& sqlcmd -S $Server -d $Database @authentication -b -Q $sql
+if ($LASTEXITCODE -ne 0) {
+    throw "Seeding database '$Database' on '$Server' failed (sqlcmd exit code $LASTEXITCODE)."
+}

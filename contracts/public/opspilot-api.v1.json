@@ -1,265 +1,5310 @@
 {
-  "openapi": "3.1.0",
-  "info": { "title": "OpsPilot API", "version": "1.0.0" },
+  "openapi": "3.1.1",
+  "info": {
+    "title": "OpsPilot API",
+    "description": "Public API for the React frontend. Authentication: the OpsPilot.Auth cookie (development sign-in or OIDC). Outside Development, state-changing requests carry the X-OpsPilot-Antiforgery header. The tenant always comes from the signed-in user, so another tenant's resource returns 404. Errors are RFC 7807 ProblemDetails.",
+    "version": "1.0.0"
+  },
   "paths": {
-    "/api/me": { "get": { "responses": { "200": { "description": "Current user" }, "401": { "description": "Unauthenticated" } } } },
-    "/api/dev/sign-in": { "post": { "responses": { "200": { "description": "Signed in" }, "404": { "description": "Unavailable or unknown user" } } } },
-    "/api/auth/sign-out": { "post": { "responses": { "204": { "description": "Signed out" } } } },
-    "/api/users": {
-      "get": { "responses": { "200": { "description": "Tenant users" } } },
-      "post": { "responses": { "201": { "description": "User created" }, "403": { "description": "Forbidden" } } }
-    },
-    "/api/users/{id}": { "patch": { "responses": { "200": { "description": "User updated" }, "404": { "description": "Cross-tenant resource" }, "412": { "description": "Concurrency mismatch" } } } },
-    "/api/diagnostics/ping": { "post": { "responses": { "200": { "description": "Outbox message created" } } } },
-    "/api/services": {
-      "get": { "responses": { "200": { "description": "Tenant service catalogue" }, "403": { "description": "Forbidden" } } }
-    },
-    "/api/incidents": {
-      "get": { "parameters": [
-        { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["New","Triaging","Investigating","AwaitingApproval","Remediating","Verifying","Resolved","Failed"] } },
-        { "name": "severity", "in": "query", "schema": { "type": "string", "enum": ["Critical","High","Medium","Low"] } },
-        { "name": "service", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-        { "name": "environment", "in": "query", "schema": { "type": "string", "enum": ["Production","Staging","Development"] } },
-        { "name": "assignee", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-        { "name": "search", "in": "query", "schema": { "type": "string" } },
-        { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["created","updated","severity"] } },
-        { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
-        { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 20, "maximum": 100 } }
-      ], "responses": { "200": { "description": "Paged tenant incidents" }, "403": { "description": "Forbidden" } } },
-      "post": { "responses": { "201": { "description": "Incident created" }, "400": { "description": "Validation failed" }, "403": { "description": "Forbidden" } } }
-    },
-    "/api/incidents/{id}": {
-      "get": { "responses": { "200": { "description": "Incident detail" }, "404": { "description": "Missing or cross-tenant incident" } } },
-      "patch": {
-        "parameters": [
-          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+    "/api/approvals": {
+      "get": {
+        "tags": [
+          "Approvals"
         ],
         "responses": {
-          "200": { "description": "Incident updated" },
-          "400": { "description": "Validation failed" },
-          "409": { "description": "invalid-transition (status change not allowed) or remediation-in-progress (environment change while a remediation is awaiting approval or running)", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
-          "412": { "description": "Stale ETag" },
-          "428": { "description": "If-Match required" },
-          "404": { "description": "Missing or cross-tenant incident" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
         }
       }
     },
-    "/api/incidents/{id}/events": {
-      "get": { "responses": { "200": { "description": "Paged incident event history" }, "404": { "description": "Missing or cross-tenant incident" } } }
+    "/api/approvals/{approvalId}": {
+      "get": {
+        "tags": [
+          "Approvals"
+        ],
+        "parameters": [
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
     },
-    "/api/incidents/{id}/investigations": {
+    "/api/approvals/{approvalId}/decision": {
       "post": {
-        "summary": "Start an investigation (Engineer); rate limit investigation-start, 10/min per user. Same Idempotency-Key returns the same task.",
+        "tags": [
+          "Approvals"
+        ],
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "Idempotency-Key", "in": "header", "required": true, "description": "1 to 100 characters", "schema": { "type": "string", "minLength": 1, "maxLength": 100 } }
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DecisionRequestBody"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DecisionRequestBody"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DecisionRequestBody"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/api/actions/{actionId}": {
+      "get": {
+        "tags": [
+          "Actions"
+        ],
+        "parameters": [
+          {
+            "name": "actionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
-          "202": { "description": "Task accepted (Location: /api/tasks/{taskId}); also returned for an idempotent replay", "headers": { "Location": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskResponse" } } } },
-          "400": { "description": "Idempotency-Key missing or longer than 100 characters (problem type idempotency-key-required)", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
-          "401": { "description": "Unauthenticated" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Missing or cross-tenant incident" },
-          "409": { "description": "Investigation rejected: problem type investigation-active (a task is already active) or invalid-transition (incident status does not allow it)", "content": { "application/problem+json": { "schema": { "type": "object" } } } },
-          "429": { "description": "Per-user start rate limit", "content": { "application/problem+json": { "schema": { "type": "object" } } } }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
         }
-      },
-      "get": {
-        "summary": "List investigation tasks, newest first (Viewer)",
-        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
-        "responses": { "200": { "description": "Investigation tasks", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskListResponse" } } } }, "404": { "description": "Missing or cross-tenant incident" } }
       }
     },
-    "/api/incidents/{id}/evidence": {
+    "/api/auth/sign-in": {
       "get": {
-        "summary": "List evidence for a task (Viewer); taskId defaults to the latest task",
-        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "taskId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } } ],
-        "responses": { "200": { "description": "Evidence items, oldest first; empty when the incident has no task", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EvidenceListResponse" } } } }, "404": { "description": "Missing or cross-tenant incident, or taskId not of this incident" } }
-      }
-    },
-    "/api/incidents/{id}/hypotheses": {
-      "get": {
-        "summary": "List ranked root-cause hypotheses for a task (Viewer); taskId defaults to the latest task with a result",
-        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "taskId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } } ],
-        "responses": { "200": { "description": "Hypotheses with citations; taskId is null when no task has a result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HypothesisListResponse" } } } }, "404": { "description": "Missing or cross-tenant incident, or taskId not of this incident" } }
-      }
-    },
-    "/api/tasks/{taskId}": {
-      "get": {
-        "summary": "Investigation task status (Viewer)",
-        "parameters": [ { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
-        "responses": { "200": { "description": "Investigation task", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskResponse" } } } }, "404": { "description": "Missing or cross-tenant task" } }
-      }
-    },
-    "/api/tasks/{taskId}/events": {
-      "get": {
-        "summary": "Server-sent event stream (Viewer). Replays stored events after Last-Event-ID (header wins) or lastEventId, then polls every 1 s; heartbeat comment ': hb' every 15 s; ends with 'event: end' carrying the TaskResponse once the task is terminal. At most 5 open streams per user (Investigations:MaxStreamsPerUser). Cancelled by client disconnect.",
-        "parameters": [
-          { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "lastEventId", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 } },
-          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 } }
+        "tags": [
+          "Auth"
         ],
         "responses": {
-          "200": { "description": "Each event: 'id: <sequence>', 'event: <type>', 'data: InvestigationEventResponse JSON'", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
-          "404": { "description": "Missing or cross-tenant task" },
-          "429": { "description": "Too many open event streams for this user (problem type too-many-streams)", "content": { "application/problem+json": { "schema": { "type": "object" } } } }
+          "302": {
+            "description": "Found"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
         }
       }
     },
-    "/api/tasks/{taskId}/events/list": {
-      "get": {
-        "summary": "Polling fallback for task events (Viewer); up to 1000 events with sequence greater than after",
-        "parameters": [ { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "after", "in": "query", "required": false, "schema": { "type": "integer", "default": 0, "minimum": 0 } } ],
-        "responses": { "200": { "description": "Events in sequence order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventListResponse" } } } }, "404": { "description": "Missing or cross-tenant task" } }
-      }
-    },
-    "/api/tasks/{taskId}/cancel": {
+    "/api/dev/sign-in": {
       "post": {
-        "summary": "Cancel a task (Engineer). A Queued task is cancelled at once; otherwise cancellationRequested is set and the runtime stops at its next checkpoint.",
-        "parameters": [ { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "202": { "description": "Task after the cancel request", "headers": { "Location": { "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskResponse" } } } },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Missing or cross-tenant task" },
-          "409": { "description": "Cancel rejected: task-terminal (already finished) or concurrency-conflict (reload and retry)", "content": { "application/problem+json": { "schema": { "type": "object" } } } }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-out": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/api/auth/antiforgery": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AntiforgeryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/api/dashboard/summary": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "name": "utcOffsetMinutes",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
         }
       }
     },
     "/api/dev/simulation/reset": {
       "post": {
-        "summary": "Restore the scenario state for the caller's tenant (Admin; Development with DevAuth enabled only)",
-        "responses": { "200": { "description": "Scenario reset", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SimulationResetResponse" } } } }, "403": { "description": "Forbidden" }, "404": { "description": "Unavailable outside Development" } }
+        "tags": [
+          "DevSimulation"
+        ],
+        "parameters": [
+          {
+            "name": "scenario",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
       }
     },
-    "/api/dashboard/summary": {
+    "/api/diagnostics/ping": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents": {
+      "post": {
+        "tags": [
+          "Incidents"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIncidentRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIncidentRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIncidentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
       "get": {
-        "summary": "Operational summary (Viewer); utcOffsetMinutes -840 to 840 shifts the trend day boundaries",
-        "parameters": [ { "name": "utcOffsetMinutes", "in": "query", "required": false, "schema": { "type": "integer", "default": 0, "minimum": -840, "maximum": 840 } } ],
-        "responses": { "200": { "description": "Dashboard summary" }, "400": { "description": "utcOffsetMinutes out of range" } }
+        "tags": [
+          "Incidents"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/IncidentStatus"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/IncidentSeverity"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/IncidentEnvironment"
+            }
+          },
+          {
+            "name": "assignee",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "created"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}": {
+      "get": {
+        "tags": [
+          "Incidents"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Incidents"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/events": {
+      "get": {
+        "tags": [
+          "Incidents"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentEventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/investigations": {
+      "post": {
+        "tags": [
+          "Investigations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Investigations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/evidence": {
+      "get": {
+        "tags": [
+          "Investigations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/hypotheses": {
+      "get": {
+        "tags": [
+          "Investigations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HypothesisListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
       }
     },
     "/api/knowledge/documents": {
-      "post": { "summary": "Upload (Engineer); multipart/form-data with file, title?, source?", "responses": { "201": { "description": "KnowledgeDocument, status Pending" }, "400": { "description": "Missing file or invalid field" }, "403": { "description": "Forbidden" }, "409": { "description": "Duplicate; extension existingDocumentId" }, "413": { "description": "Over 10 MB" }, "415": { "description": "Unsupported type or invalid content" }, "422": { "description": "Encrypted PDF" }, "429": { "description": "Per-tenant upload rate limit" } } },
-      "get": { "summary": "List (Viewer); query status, page, pageSize (1-100)", "responses": { "200": { "description": "KnowledgeDocumentPage" }, "400": { "description": "Invalid status or paging" } } }
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "File": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  },
+                  "Title": {
+                    "type": "string"
+                  },
+                  "Source": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
     },
     "/api/knowledge/documents/{id}": {
-      "get": { "summary": "Detail (Viewer)", "responses": { "200": { "description": "KnowledgeDocument" }, "404": { "description": "Missing or cross-tenant document" } } },
-      "delete": { "summary": "Delete (Admin); the worker removes its vectors", "responses": { "202": { "description": "KnowledgeDocument, status Deleting" }, "403": { "description": "Forbidden" }, "404": { "description": "Missing or cross-tenant document" }, "409": { "description": "Concurrent change; reload and retry" } } }
+      "get": {
+        "tags": [
+          "Knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
     },
-    "/api/knowledge/documents/{id}/reindex": { "post": { "summary": "Re-index one document (Admin)", "responses": { "202": { "description": "KnowledgeDocument, status Pending" }, "403": { "description": "Forbidden" }, "404": { "description": "Missing or cross-tenant document" }, "409": { "description": "Only Pending, Indexing, Indexed, or Failed documents" } } } },
-    "/api/knowledge/reindex": { "post": { "summary": "Re-index every Indexed and Failed document (Admin)", "responses": { "202": { "description": "{ queued }" }, "403": { "description": "Forbidden" } } } },
-    "/api/knowledge/search": { "post": { "summary": "Search (Viewer); body query (1-2000), topK (1-20), documentIds?", "responses": { "200": { "description": "KnowledgeSearchResponse; every result resolves to a stored chunk" }, "400": { "description": "Invalid query" }, "429": { "description": "Per-user rate limit" }, "503": { "description": "RAG API unavailable" }, "504": { "description": "RAG API timed out (10 s)" } } }     },
-    "/api/incidents/{id}/remediation": {"get": {"summary": "Remediation overview (Viewer): the latest proposal with its policy decision, attempts used, and every plan with its approval and action", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}], "responses": {"200": {"description": "Overview", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RemediationOverviewResponse"}}}}, "404": {"description": "Missing or cross-tenant incident"}}}, "post": {"summary": "Request remediation of the latest proposal (Engineer). Supersedes open plans, opens an approval that expires after 30 minutes and moves the incident to AwaitingApproval.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 100}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"taskId": {"type": ["string", "null"], "format": "uuid"}, "parameters": {"type": ["object", "null"], "additionalProperties": {"type": ["string", "integer"]}}, "justification": {"type": ["string", "null"], "maxLength": 2000}}}}}}, "responses": {"201": {"description": "Plan, approval and policy decision", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RemediationRequestResponse"}}}}, "200": {"description": "Idempotent replay of the same request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RemediationRequestResponse"}}}}, "400": {"description": "idempotency-key-required or validation", "content": {"application/problem+json": {"schema": {"type": "object"}}}}, "403": {"description": "Forbidden"}, "404": {"description": "Missing or cross-tenant incident"}, "409": {"description": "no-proposal, invalid-transition, investigation-active, attempts-exhausted or concurrency-conflict", "content": {"application/problem+json": {"schema": {"type": "object"}}}}, "422": {"description": "policy-violation, with a violations string array", "content": {"application/problem+json": {"schema": {"type": "object"}}}}}}},
-    "/api/incidents/{id}/report": {"get": {"summary": "Latest incident report (Viewer): SQL facts plus a labelled model narrative", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}], "responses": {"200": {"description": "Report (Ready or Failed)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReportResponse"}}}}, "202": {"description": "Report still Generating", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReportResponse"}}}}, "404": {"description": "Missing incident, or report-not-found", "content": {"application/problem+json": {"schema": {"type": "object"}}}}}}},
-    "/api/incidents/{id}/audit": {"get": {"summary": "Audit trail for the incident and its tasks, plans, approvals, actions, verifications and reports, oldest first (Engineer)", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}], "responses": {"200": {"description": "Audit rows", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuditListResponse"}}}}, "403": {"description": "Forbidden"}, "404": {"description": "Missing or cross-tenant incident"}}}},
-    "/api/approvals": {"get": {"summary": "Approvals inbox (Approver): pending, unexpired approvals, soonest expiry first", "responses": {"200": {"description": "Pending approvals", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApprovalListResponse"}}}}, "403": {"description": "Forbidden"}}}},
-    "/api/approvals/{approvalId}": {"get": {"summary": "Approval detail with plan, incident, cited hypothesis and evidence (Viewer)", "parameters": [{"name": "approvalId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}], "responses": {"200": {"description": "Approval detail", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApprovalDetailResponse"}}}}, "404": {"description": "Missing or cross-tenant approval"}}}},
-    "/api/approvals/{approvalId}/decision": {"post": {"summary": "Approve or reject (Approver, not the requester). The reviewed actionHash must match; approving an R4 action needs a comment. Approval queues the simulated action.", "parameters": [{"name": "approvalId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 100}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["decision", "actionHash"], "properties": {"decision": {"type": "string", "enum": ["Approve", "Reject"]}, "comment": {"type": ["string", "null"], "maxLength": 2000}, "actionHash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}}}}, "responses": {"200": {"description": "Decision recorded (also for a repeated identical decision)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DecisionResponse"}}}}, "400": {"description": "idempotency-key-required or validation", "content": {"application/problem+json": {"schema": {"type": "object"}}}}, "403": {"description": "Forbidden, or requester-cannot-decide", "content": {"application/problem+json": {"schema": {"type": "object"}}}}, "404": {"description": "Missing or cross-tenant approval"}, "409": {"description": "hash-mismatch, approval-decided, approval-expired, approval-invalidated, invalid-transition or concurrency-conflict", "content": {"application/problem+json": {"schema": {"type": "object"}}}}, "422": {"description": "justification-required", "content": {"application/problem+json": {"schema": {"type": "object"}}}}}}},
-    "/api/actions/{actionId}": {"get": {"summary": "Simulated action with its recovery verification (Viewer)", "parameters": [{"name": "actionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}], "responses": {"200": {"description": "Action", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ActionResponse"}}}}, "404": {"description": "Missing or cross-tenant action"}}}}
+    "/api/knowledge/documents/{id}/reindex": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/knowledge/reindex": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexAllResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/knowledge/search": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/remediation": {
+      "post": {
+        "tags": [
+          "Remediation"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemediationRequestBody"
+                  }
+                ]
+              }
+            },
+            "text/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemediationRequestBody"
+                  }
+                ]
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemediationRequestBody"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationRequestResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Remediation"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationOverviewResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/report": {
+      "get": {
+        "tags": [
+          "Remediation"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/audit": {
+      "get": {
+        "tags": [
+          "Remediation"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/services": {
+      "get": {
+        "tags": [
+          "Services"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/tasks/{taskId}": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/tasks/{taskId}/events/list": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/tasks/{taskId}/events": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lastEventId",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/tasks/{taskId}/cancel": {
+      "post": {
+        "tags": [
+          "Tasks"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionSnapshotResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/users/{id}": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    }
   },
   "components": {
     "schemas": {
-      "TriageResponse": { "type": "object", "properties": { "category": { "type": "string" }, "suspectedServices": { "type": "array", "items": { "type": "string" } }, "severityAssessment": { "type": "string" }, "summary": { "type": "string" } } },
-      "ProposalResponse": { "type": "object", "description": "The investigation proposal; executing it needs POST /api/incidents/{id}/remediation and an approval (Phase 5)", "properties": { "actionType": { "type": "string", "enum": ["RestartService","ScaleDeployment","RollbackDeployment"] }, "targetService": { "type": "string" }, "environment": { "type": "string" }, "parameters": { "type": "object", "additionalProperties": true }, "rationale": { "type": "string" }, "addressesHypothesisRank": { "type": "integer" } } },
-      "ModelUsageResponse": { "type": "object", "properties": { "step": { "type": "string" }, "provider": { "type": "string" }, "model": { "type": "string" }, "fallback": { "type": "boolean" } } },
-      "TaskResponse": {
+      "ActionResponse": {
+        "required": [
+          "id",
+          "planId",
+          "approvalId",
+          "incidentId",
+          "idempotencyKey",
+          "actionType",
+          "targetService",
+          "parameters",
+          "status",
+          "attempt",
+          "createdAtUtc",
+          "startedAtUtc",
+          "completedAtUtc",
+          "result",
+          "errorCode",
+          "errorMessage",
+          "verification"
+        ],
         "type": "object",
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "incidentId": { "type": "string", "format": "uuid" },
-          "kind": { "type": "string", "enum": ["Investigate"] },
-          "status": { "type": "string", "enum": ["Queued","Dispatched","Running","Succeeded","Failed","Cancelled","TimedOut"] },
-          "currentStep": { "type": ["string","null"], "enum": ["TRIAGE","COLLECT_EVIDENCE","RETRIEVE_KNOWLEDGE","GENERATE_HYPOTHESES","PROPOSE_REMEDIATION",null] },
-          "cancellationRequested": { "type": "boolean" },
-          "attempt": { "type": "integer" },
-          "createdByUserId": { "type": "string", "format": "uuid" },
-          "createdAtUtc": { "type": "string", "format": "date-time" },
-          "startedAtUtc": { "type": ["string","null"], "format": "date-time" },
-          "completedAtUtc": { "type": ["string","null"], "format": "date-time" },
-          "deadlineAtUtc": { "type": "string", "format": "date-time" },
-          "lastEventAtUtc": { "type": ["string","null"], "format": "date-time" },
-          "errorCode": { "type": ["string","null"], "enum": ["agent_unreachable","agent_rejected","model_unavailable","invalid_model_output","limit_exceeded","deadline_exceeded","evidence_unavailable","knowledge_unavailable","result_rejected","watchdog_timeout","internal_error",null] },
-          "errorMessage": { "type": ["string","null"] },
-          "triage": { "oneOf": [ { "$ref": "#/components/schemas/TriageResponse" }, { "type": "null" } ] },
-          "proposal": { "oneOf": [ { "$ref": "#/components/schemas/ProposalResponse" }, { "type": "null" } ] },
-          "proposalRejected": { "type": "boolean" },
-          "modelUsage": { "type": "array", "items": { "$ref": "#/components/schemas/ModelUsageResponse" } },
-          "fallbackUsed": { "type": "boolean" }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "actionType": {
+            "type": "string"
+          },
+          "targetService": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          },
+          "attempt": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "verification": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VerificationResponse"
+              }
+            ]
+          }
         }
       },
-      "TaskListResponse": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/TaskResponse" } } } },
-      "InvestigationEventResponse": {
+      "ActionSnapshotResponse": {
+        "required": [
+          "users"
+        ],
         "type": "object",
         "properties": {
-          "taskId": { "type": "string", "format": "uuid" },
-          "sequence": { "type": "integer" },
-          "type": { "type": "string", "enum": ["StepStarted","StepCompleted","StepFailed","EvidenceCollected","KnowledgeRetrieved","ModelFallback","OutputRejected","CancellationObserved"] },
-          "step": { "type": ["string","null"] },
-          "occurredAtUtc": { "type": "string", "format": "date-time" },
-          "payload": { "type": "object", "additionalProperties": true }
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserResponse"
+            }
+          }
         }
       },
-      "EventListResponse": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/InvestigationEventResponse" } } } },
+      "ActivityItem": {
+        "required": [
+          "eventId",
+          "incidentId",
+          "incidentNumber",
+          "incidentTitle",
+          "type",
+          "fieldName",
+          "fromValue",
+          "toValue",
+          "occurredAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentNumber": {
+            "type": "string"
+          },
+          "incidentTitle": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IncidentEventType"
+          },
+          "fieldName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "occurredAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AntiforgeryResponse": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "ApprovalDetailResponse": {
+        "required": [
+          "approval",
+          "plan",
+          "incident",
+          "hypothesis",
+          "evidence",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalResponse"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanResponse"
+          },
+          "incident": {
+            "$ref": "#/components/schemas/ApprovalIncidentResponse"
+          },
+          "hypothesis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HypothesisResponse"
+              }
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceResponse"
+            }
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActionResponse"
+              }
+            ]
+          }
+        }
+      },
+      "ApprovalIncidentResponse": {
+        "required": [
+          "id",
+          "number",
+          "title",
+          "status",
+          "environment"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          }
+        }
+      },
+      "ApprovalListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalResponse"
+            }
+          }
+        }
+      },
+      "ApprovalResponse": {
+        "required": [
+          "id",
+          "planId",
+          "incidentId",
+          "incidentNumber",
+          "incidentTitle",
+          "planVersion",
+          "actionHash",
+          "actionType",
+          "targetService",
+          "environment",
+          "parameters",
+          "riskLevel",
+          "justificationRequired",
+          "status",
+          "requestedByUserId",
+          "requestedByName",
+          "decidedByUserId",
+          "decidedByName",
+          "comment",
+          "requestedAtUtc",
+          "expiresAtUtc",
+          "decidedAtUtc",
+          "canDecide"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentNumber": {
+            "type": "string"
+          },
+          "incidentTitle": {
+            "type": "string"
+          },
+          "planVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "actionHash": {
+            "type": "string"
+          },
+          "actionType": {
+            "type": "string"
+          },
+          "targetService": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "riskLevel": {
+            "type": "string"
+          },
+          "justificationRequired": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "requestedByUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedByUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "decidedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canDecide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditEntryResponse": {
+        "required": [
+          "id",
+          "actorType",
+          "actorId",
+          "actorName",
+          "action",
+          "resourceType",
+          "resourceId",
+          "occurredAtUtc",
+          "correlationId",
+          "details"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorType": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "resourceType": {
+            "type": "string"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "occurredAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "AuditListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryResponse"
+            }
+          }
+        }
+      },
+      "CitationResponse": {
+        "required": [
+          "chunkId",
+          "documentId",
+          "documentTitle",
+          "headingPath",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "chunkId": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "headingPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateIncidentRequest": {
+        "required": [
+          "title",
+          "description",
+          "severity",
+          "environment",
+          "serviceId",
+          "assigneeId"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/IncidentEnvironment"
+          },
+          "serviceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "assigneeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "CreateUserRequest": {
+        "required": [
+          "displayName",
+          "email",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "CriterionResponse": {
+        "required": [
+          "metric",
+          "before",
+          "after",
+          "healthy",
+          "threshold",
+          "met",
+          "movedHalfway"
+        ],
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string"
+          },
+          "before": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "after": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "healthy": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "threshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "met": {
+            "type": "boolean"
+          },
+          "movedHalfway": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DashboardSummaryResponse": {
+        "required": [
+          "openIncidents",
+          "criticalOrHighOpen",
+          "awaitingApproval",
+          "resolvedLast7Days",
+          "meanTimeToResolveMinutes",
+          "services",
+          "recentActivity",
+          "trend",
+          "generatedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "openIncidents": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "criticalOrHighOpen": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "awaitingApproval": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "resolvedLast7Days": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "meanTimeToResolveMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceHealthItem"
+            }
+          },
+          "recentActivity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityItem"
+            }
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendDay"
+            }
+          },
+          "generatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DecisionRequestBody": {
+        "required": [
+          "decision",
+          "comment",
+          "actionHash"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actionHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DecisionResponse": {
+        "required": [
+          "approval",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalResponse"
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActionResponse"
+              }
+            ]
+          }
+        }
+      },
+      "EventListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvestigationEventResponse"
+            }
+          }
+        }
+      },
+      "EvidenceListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceResponse"
+            }
+          }
+        }
+      },
       "EvidenceResponse": {
+        "required": [
+          "id",
+          "taskId",
+          "kind",
+          "service",
+          "query",
+          "summary",
+          "capturedAtUtc",
+          "windowStartUtc",
+          "windowEndUtc",
+          "result"
+        ],
         "type": "object",
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "taskId": { "type": "string", "format": "uuid" },
-          "kind": { "type": "string", "enum": ["Health","Latency","ErrorRate","DbPool","Deployments","Logs","KnowledgeReference"] },
-          "service": { "type": ["string","null"] },
-          "query": { "type": ["string","null"] },
-          "summary": { "type": "string" },
-          "capturedAtUtc": { "type": "string", "format": "date-time" },
-          "windowStartUtc": { "type": ["string","null"], "format": "date-time" },
-          "windowEndUtc": { "type": ["string","null"], "format": "date-time" },
-          "result": { "type": "object", "additionalProperties": true }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "service": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "query": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "capturedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowStartUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "windowEndUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
         }
       },
-      "EvidenceListResponse": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/EvidenceResponse" } } } },
-      "CitationResponse": { "type": "object", "properties": { "chunkId": { "type": "string" }, "documentId": { "type": "string", "format": "uuid" }, "documentTitle": { "type": "string" }, "headingPath": { "type": ["string","null"] }, "text": { "type": "string" } } },
+      "HypothesisListResponse": {
+        "required": [
+          "taskId",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HypothesisResponse"
+            }
+          }
+        }
+      },
       "HypothesisResponse": {
+        "required": [
+          "id",
+          "rank",
+          "title",
+          "statement",
+          "confidence",
+          "status",
+          "supportingEvidenceIds",
+          "citations"
+        ],
         "type": "object",
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "rank": { "type": "integer" },
-          "title": { "type": "string" },
-          "statement": { "type": "string" },
-          "confidence": { "type": "number" },
-          "status": { "type": "string", "enum": ["Supported","Unverified"] },
-          "supportingEvidenceIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
-          "citations": { "type": "array", "items": { "$ref": "#/components/schemas/CitationResponse" } }
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "confidence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
+          },
+          "supportingEvidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CitationResponse"
+            }
+          }
         }
       },
-      "HypothesisListResponse": { "type": "object", "properties": { "taskId": { "type": ["string","null"], "format": "uuid" }, "items": { "type": "array", "items": { "$ref": "#/components/schemas/HypothesisResponse" } } } },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
+      "IncidentEnvironment": {
+        "type": "integer"
+      },
+      "IncidentEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IncidentEventType"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "occurredAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fieldName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "IncidentEventPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentEvent"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "IncidentEventType": {
+        "type": "integer"
+      },
+      "IncidentListResponse": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentResponse"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "IncidentResponse": {
+        "required": [
+          "id",
+          "number",
+          "title",
+          "description",
+          "severity",
+          "environment",
+          "source",
+          "status",
+          "serviceId",
+          "serviceName",
+          "assigneeId",
+          "assigneeName",
+          "manualResolution",
+          "resolvedAtUtc",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "manualTransitions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/IncidentEnvironment"
+          },
+          "source": {
+            "$ref": "#/components/schemas/IncidentSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IncidentStatus"
+          },
+          "serviceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "serviceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assigneeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "assigneeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manualResolution": {
+            "type": "boolean"
+          },
+          "resolvedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "manualTransitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentStatus"
+            }
+          }
+        }
+      },
+      "IncidentSeverity": {
+        "type": "integer"
+      },
+      "IncidentSource": {
+        "type": "integer"
+      },
+      "IncidentStatus": {
+        "type": "integer"
+      },
+      "InvestigationEventResponse": {
+        "required": [
+          "taskId",
+          "sequence",
+          "type",
+          "step",
+          "occurredAtUtc",
+          "payload"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "step": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "occurredAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "JsonElement": {},
+      "KnowledgeDocumentPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeDocumentResponse"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "KnowledgeDocumentResponse": {
+        "required": [
+          "id",
+          "title",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "sha256",
+          "source",
+          "version",
+          "status",
+          "failureCode",
+          "failureMessage",
+          "chunkCount",
+          "embeddingIdentity",
+          "uploadedByUserId",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "indexedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failureMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chunkCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "embeddingIdentity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "uploadedByUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "indexedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MeResponse": {
+        "required": [
+          "userId",
+          "tenantId",
+          "displayName",
+          "email",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "MetricSnapshotResponse": {
+        "required": [
+          "errorRatePercent",
+          "p95Ms",
+          "poolUtilizationPercent",
+          "health"
+        ],
+        "type": "object",
+        "properties": {
+          "errorRatePercent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "p95Ms": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "poolUtilizationPercent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "health": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ModelUsageResponse": {
+        "required": [
+          "step",
+          "provider",
+          "model",
+          "fallback"
+        ],
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "fallback": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PingResponse": {
+        "required": [
+          "messageId"
+        ],
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PlanResponse": {
+        "required": [
+          "id",
+          "incidentId",
+          "sourceTaskId",
+          "version",
+          "actionType",
+          "targetService",
+          "environment",
+          "parameters",
+          "proposedParameters",
+          "riskLevel",
+          "requiresApproval",
+          "actionHash",
+          "rationale",
+          "hypothesisRank",
+          "justification",
+          "status",
+          "requestedByUserId",
+          "requestedByName",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTaskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "actionType": {
+            "type": "string"
+          },
+          "targetService": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "proposedParameters": {
+            "type": "object"
+          },
+          "riskLevel": {
+            "type": "string"
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "actionHash": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "hypothesisRank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "justification": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "requestedByUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PolicyResponse": {
+        "required": [
+          "allowed",
+          "riskLevel",
+          "requiresApproval",
+          "justificationRequired",
+          "violations"
+        ],
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "riskLevel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "justificationRequired": {
+            "type": "boolean"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProposalPolicyResponse": {
+        "required": [
+          "taskId",
+          "proposal",
+          "policy"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/ProposalResponse"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyResponse"
+          }
+        }
+      },
+      "ProposalResponse": {
+        "required": [
+          "actionType",
+          "targetService",
+          "environment",
+          "parameters",
+          "rationale",
+          "addressesHypothesisRank"
+        ],
+        "type": "object",
+        "properties": {
+          "actionType": {
+            "type": "string"
+          },
+          "targetService": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "addressesHypothesisRank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ReindexAllResponse": {
+        "required": [
+          "queued"
+        ],
+        "type": "object",
+        "properties": {
+          "queued": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RemediationItemResponse": {
+        "required": [
+          "plan",
+          "approval",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanResponse"
+          },
+          "approval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApprovalResponse"
+              }
+            ]
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActionResponse"
+              }
+            ]
+          }
+        }
+      },
+      "RemediationOverviewResponse": {
+        "required": [
+          "incidentStatus",
+          "attemptsUsed",
+          "maxAttempts",
+          "proposal",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "incidentStatus": {
+            "type": "string"
+          },
+          "attemptsUsed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "maxAttempts": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "proposal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposalPolicyResponse"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationItemResponse"
+            }
+          }
+        }
+      },
+      "RemediationRequestBody": {
+        "required": [
+          "taskId",
+          "parameters",
+          "justification"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parameters": {
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "justification": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RemediationRequestResponse": {
+        "required": [
+          "plan",
+          "approval",
+          "policy"
+        ],
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanResponse"
+          },
+          "approval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApprovalResponse"
+              }
+            ]
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyResponse"
+          }
+        }
+      },
+      "ReportActionFact": {
+        "required": [
+          "id",
+          "status",
+          "attempt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "attempt": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ReportApprovalFact": {
+        "required": [
+          "id",
+          "planVersion",
+          "status",
+          "requestedBy",
+          "decidedBy",
+          "comment",
+          "decidedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportEvidenceFact": {
+        "required": [
+          "id",
+          "kind",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportFacts": {
+        "required": [
+          "incident",
+          "timeline",
+          "hypotheses",
+          "runbookReferences",
+          "remediation",
+          "approvals",
+          "verification"
+        ],
+        "type": "object",
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/ReportIncidentFacts"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportTimelineEntry"
+            }
+          },
+          "hypotheses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportHypothesisFact"
+            }
+          },
+          "runbookReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRunbookReference"
+            }
+          },
+          "remediation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRemediationFact"
+            }
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportApprovalFact"
+            }
+          },
+          "verification": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportVerificationFact"
+              }
+            ]
+          }
+        }
+      },
+      "ReportHypothesisFact": {
+        "required": [
+          "id",
+          "rank",
+          "title",
+          "statement",
+          "confidence",
+          "status",
+          "evidence"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "confidence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportEvidenceFact"
+            }
+          }
+        }
+      },
+      "ReportIncidentFacts": {
+        "required": [
+          "id",
+          "number",
+          "title",
+          "severity",
+          "environment",
+          "status",
+          "service",
+          "createdAtUtc",
+          "resolvedAtUtc",
+          "resolutionNote",
+          "manualResolution"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "service": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "resolutionNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "manualResolution": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportNarrative": {
+        "required": [
+          "summary",
+          "outstandingRisks",
+          "followUps"
+        ],
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "outstandingRisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReportRemediationFact": {
+        "required": [
+          "planId",
+          "version",
+          "actionType",
+          "targetService",
+          "environment",
+          "parameters",
+          "riskLevel",
+          "status",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "actionType": {
+            "type": "string"
+          },
+          "targetService": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "riskLevel": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportActionFact"
+              }
+            ]
+          }
+        }
+      },
+      "ReportResponse": {
+        "required": [
+          "id",
+          "incidentId",
+          "version",
+          "status",
+          "trigger",
+          "facts",
+          "narrative",
+          "markdown",
+          "provider",
+          "model",
+          "errorMessage",
+          "createdAtUtc",
+          "generatedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "facts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportFacts"
+              }
+            ]
+          },
+          "narrative": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportNarrative"
+              }
+            ]
+          },
+          "markdown": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "generatedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportRunbookReference": {
+        "required": [
+          "chunkId",
+          "documentId",
+          "documentTitle",
+          "headingPath"
+        ],
+        "type": "object",
+        "properties": {
+          "chunkId": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "headingPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ReportTimelineEntry": {
+        "required": [
+          "atUtc",
+          "kind",
+          "summary",
+          "refId"
+        ],
+        "type": "object",
+        "properties": {
+          "atUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "refId": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportVerificationFact": {
+        "required": [
+          "actionId",
+          "outcome",
+          "reason",
+          "criteria"
+        ],
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CriterionResponse"
+            }
+          }
+        }
+      },
+      "ResetResponse": {
+        "required": [
+          "scenario",
+          "services"
+        ],
+        "type": "object",
+        "properties": {
+          "scenario": {
+            "type": "string"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimulationStateResponse"
+            }
+          }
+        }
+      },
+      "Role": {
+        "type": "integer"
+      },
+      "SearchRequest": {
+        "required": [
+          "query",
+          "topK",
+          "documentIds"
+        ],
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "topK": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "documentIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "SearchResponse": {
+        "required": [
+          "embeddingIdentity",
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "embeddingIdentity": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchResultResponse"
+            }
+          }
+        }
+      },
+      "SearchResultResponse": {
+        "required": [
+          "chunkId",
+          "documentId",
+          "documentTitle",
+          "version",
+          "chunkIndex",
+          "headingPath",
+          "page",
+          "score",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "chunkId": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "chunkIndex": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "headingPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceHealthItem": {
+        "required": [
+          "serviceId",
+          "serviceName",
+          "openIncidents",
+          "criticalOrHighOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "serviceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "openIncidents": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "criticalOrHighOpen": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ServiceResponse": {
+        "required": [
+          "id",
+          "key",
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SignInRequest": {
+        "required": [
+          "userId"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "SimulationStateResponse": {
+        "required": [
+          "serviceKey",
+          "deployedVersion",
+          "previousVersion",
+          "replicas",
+          "health",
+          "activeScenario",
+          "scenarioStartedAtUtc",
+          "lastDeployedAtUtc",
+          "updatedAtUtc"
+        ],
         "type": "object",
         "properties": {
-          "serviceKey": { "type": "string" }, "deployedVersion": { "type": "string" }, "previousVersion": { "type": ["string","null"] },
-          "replicas": { "type": "integer" }, "health": { "type": "string" }, "activeScenario": { "type": ["string","null"] },
-          "scenarioStartedAtUtc": { "type": ["string","null"], "format": "date-time" },
-          "lastDeployedAtUtc": { "type": "string", "format": "date-time" }, "updatedAtUtc": { "type": "string", "format": "date-time" }
+          "serviceKey": {
+            "type": "string"
+          },
+          "deployedVersion": {
+            "type": "string"
+          },
+          "previousVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "replicas": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "health": {
+            "type": "string"
+          },
+          "activeScenario": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scenarioStartedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastDeployedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
-      "SimulationResetResponse": { "type": "object", "properties": { "scenario": { "type": "string" }, "services": { "type": "array", "items": { "$ref": "#/components/schemas/SimulationStateResponse" } } } },
-      "PolicyResponse": {"type": "object", "properties": {"allowed": {"type": "boolean"}, "riskLevel": {"type": ["string", "null"]}, "requiresApproval": {"type": "boolean"}, "justificationRequired": {"type": "boolean"}, "violations": {"type": "array", "items": {"type": "string"}}}},
-      "PlanResponse": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "incidentId": {"type": "string", "format": "uuid"}, "sourceTaskId": {"type": "string", "format": "uuid"}, "version": {"type": "integer", "format": "int32"}, "actionType": {"type": "string"}, "targetService": {"type": "string"}, "environment": {"type": "string"}, "parameters": {"type": "object", "additionalProperties": {"type": ["string", "integer"]}}, "proposedParameters": {"type": "object", "additionalProperties": {"type": ["string", "integer"]}}, "riskLevel": {"type": "string"}, "requiresApproval": {"type": "boolean"}, "actionHash": {"type": "string"}, "rationale": {"type": "string"}, "hypothesisRank": {"type": ["integer", "null"], "format": "int32"}, "justification": {"type": ["string", "null"]}, "status": {"type": "string"}, "requestedByUserId": {"type": "string", "format": "uuid"}, "requestedByName": {"type": ["string", "null"]}, "createdAtUtc": {"type": "string", "format": "date-time"}, "updatedAtUtc": {"type": "string", "format": "date-time"}}},
-      "ApprovalResponse": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "planId": {"type": "string", "format": "uuid"}, "incidentId": {"type": "string", "format": "uuid"}, "incidentNumber": {"type": "string"}, "incidentTitle": {"type": "string"}, "planVersion": {"type": "integer", "format": "int32"}, "actionHash": {"type": "string"}, "actionType": {"type": "string"}, "targetService": {"type": "string"}, "environment": {"type": "string"}, "parameters": {"type": "object", "additionalProperties": {"type": ["string", "integer"]}}, "riskLevel": {"type": "string"}, "justificationRequired": {"type": "boolean"}, "status": {"type": "string"}, "requestedByUserId": {"type": "string", "format": "uuid"}, "requestedByName": {"type": ["string", "null"]}, "decidedByUserId": {"type": ["string", "null"], "format": "uuid"}, "decidedByName": {"type": ["string", "null"]}, "comment": {"type": ["string", "null"]}, "requestedAtUtc": {"type": "string", "format": "date-time"}, "expiresAtUtc": {"type": "string", "format": "date-time"}, "decidedAtUtc": {"type": ["string", "null"], "format": "date-time"}, "canDecide": {"type": "boolean"}}},
-      "MetricSnapshotResponse": {"type": "object", "properties": {"errorRatePercent": {"type": ["number", "null"], "format": "double"}, "p95Ms": {"type": ["number", "null"], "format": "double"}, "poolUtilizationPercent": {"type": ["number", "null"], "format": "double"}, "health": {"type": ["string", "null"]}}},
-      "CriterionResponse": {"type": "object", "properties": {"metric": {"type": "string"}, "before": {"type": ["number", "null"], "format": "double"}, "after": {"type": ["number", "null"], "format": "double"}, "healthy": {"type": "number", "format": "double"}, "threshold": {"type": "number", "format": "double"}, "met": {"type": "boolean"}, "movedHalfway": {"type": "boolean"}}},
-      "VerificationResponse": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "actionId": {"type": "string", "format": "uuid"}, "outcome": {"type": "string"}, "reason": {"type": "string"}, "baseline": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/MetricSnapshotResponse"}]}, "post": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/MetricSnapshotResponse"}]}, "healthy": {"$ref": "#/components/schemas/MetricSnapshotResponse"}, "criteria": {"type": "array", "items": {"$ref": "#/components/schemas/CriterionResponse"}}, "evidenceIds": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "verifiedAtUtc": {"type": "string", "format": "date-time"}}},
-      "ActionResponse": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "planId": {"type": "string", "format": "uuid"}, "approvalId": {"type": "string", "format": "uuid"}, "incidentId": {"type": "string", "format": "uuid"}, "idempotencyKey": {"type": "string"}, "actionType": {"type": "string"}, "targetService": {"type": "string"}, "parameters": {"type": "object", "additionalProperties": {"type": ["string", "integer"]}}, "status": {"type": "string"}, "attempt": {"type": "integer", "format": "int32"}, "createdAtUtc": {"type": "string", "format": "date-time"}, "startedAtUtc": {"type": ["string", "null"], "format": "date-time"}, "completedAtUtc": {"type": ["string", "null"], "format": "date-time"}, "result": {}, "errorCode": {"type": ["string", "null"]}, "errorMessage": {"type": ["string", "null"]}, "verification": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/VerificationResponse"}]}}},
-      "RemediationItemResponse": {"type": "object", "properties": {"plan": {"$ref": "#/components/schemas/PlanResponse"}, "approval": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/ApprovalResponse"}]}, "action": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/ActionResponse"}]}}},
-      "ProposalPolicyResponse": {"type": "object", "properties": {"taskId": {"type": "string", "format": "uuid"}, "proposal": {"$ref": "#/components/schemas/ProposalResponse"}, "policy": {"$ref": "#/components/schemas/PolicyResponse"}}},
-      "RemediationOverviewResponse": {"type": "object", "properties": {"incidentStatus": {"type": "string"}, "attemptsUsed": {"type": "integer", "format": "int32"}, "maxAttempts": {"type": "integer", "format": "int32"}, "proposal": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/ProposalPolicyResponse"}]}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/RemediationItemResponse"}}}},
-      "RemediationRequestResponse": {"type": "object", "properties": {"plan": {"$ref": "#/components/schemas/PlanResponse"}, "approval": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/ApprovalResponse"}]}, "policy": {"$ref": "#/components/schemas/PolicyResponse"}}},
-      "DecisionResponse": {"type": "object", "properties": {"approval": {"$ref": "#/components/schemas/ApprovalResponse"}, "action": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/ActionResponse"}]}}},
-      "ApprovalIncidentResponse": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "number": {"type": "string"}, "title": {"type": "string"}, "status": {"type": "string"}, "environment": {"type": "string"}}},
-      "ApprovalDetailResponse": {"type": "object", "properties": {"approval": {"$ref": "#/components/schemas/ApprovalResponse"}, "plan": {"$ref": "#/components/schemas/PlanResponse"}, "incident": {"$ref": "#/components/schemas/ApprovalIncidentResponse"}, "hypothesis": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/HypothesisResponse"}]}, "evidence": {"type": "array", "items": {"$ref": "#/components/schemas/EvidenceResponse"}}, "action": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/ActionResponse"}]}}},
-      "AuditEntryResponse": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "actorType": {"type": "string"}, "actorId": {"type": "string"}, "actorName": {"type": ["string", "null"]}, "action": {"type": "string"}, "resourceType": {"type": "string"}, "resourceId": {"type": "string"}, "occurredAtUtc": {"type": "string", "format": "date-time"}, "correlationId": {"type": "string"}, "details": {}}},
-      "ReportNarrative": {"type": "object", "properties": {"summary": {"type": "string"}, "outstandingRisks": {"type": "array", "items": {"type": "string"}}, "followUps": {"type": "array", "items": {"type": "string"}}}},
-      "ReportResponse": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "incidentId": {"type": "string", "format": "uuid"}, "version": {"type": "integer", "format": "int32"}, "status": {"type": "string"}, "trigger": {"type": "string"}, "facts": {"type": ["object", "null"], "description": "Facts read from SQL; see docs/api-contracts/remediation-v1.md"}, "narrative": {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/ReportNarrative"}]}, "markdown": {"type": ["string", "null"]}, "provider": {"type": ["string", "null"]}, "model": {"type": ["string", "null"]}, "errorMessage": {"type": ["string", "null"]}, "createdAtUtc": {"type": "string", "format": "date-time"}, "generatedAtUtc": {"type": ["string", "null"], "format": "date-time"}}},
-      "ApprovalListResponse": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/ApprovalResponse"}}}},
-      "AuditListResponse": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AuditEntryResponse"}}}}
+      "TaskListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskResponse"
+            }
+          }
+        }
+      },
+      "TaskResponse": {
+        "required": [
+          "id",
+          "incidentId",
+          "kind",
+          "status",
+          "currentStep",
+          "cancellationRequested",
+          "attempt",
+          "createdByUserId",
+          "createdAtUtc",
+          "startedAtUtc",
+          "completedAtUtc",
+          "deadlineAtUtc",
+          "lastEventAtUtc",
+          "errorCode",
+          "errorMessage",
+          "triage",
+          "proposal",
+          "proposalRejected",
+          "modelUsage",
+          "fallbackUsed"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incidentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "currentStep": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cancellationRequested": {
+            "type": "boolean"
+          },
+          "attempt": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "createdByUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deadlineAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastEventAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "triage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriageResponse"
+              }
+            ]
+          },
+          "proposal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposalResponse"
+              }
+            ]
+          },
+          "proposalRejected": {
+            "type": "boolean"
+          },
+          "modelUsage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelUsageResponse"
+            }
+          },
+          "fallbackUsed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TrendDay": {
+        "required": [
+          "date",
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "critical": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "high": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "medium": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "low": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TriageResponse": {
+        "required": [
+          "category",
+          "suspectedServices",
+          "severityAssessment",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "suspectedServices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "severityAssessment": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateUserRequest": {
+        "required": [
+          "role",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ]
+          },
+          "active": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "UserResponse": {
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "role",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VerificationResponse": {
+        "required": [
+          "id",
+          "actionId",
+          "outcome",
+          "reason",
+          "baseline",
+          "post",
+          "healthy",
+          "criteria",
+          "evidenceIds",
+          "verifiedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "baseline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetricSnapshotResponse"
+              }
+            ]
+          },
+          "post": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetricSnapshotResponse"
+              }
+            ]
+          },
+          "healthy": {
+            "$ref": "#/components/schemas/MetricSnapshotResponse"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CriterionResponse"
+            }
+          },
+          "evidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "verifiedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Approvals"
+    },
+    {
+      "name": "Actions"
+    },
+    {
+      "name": "Auth"
+    },
+    {
+      "name": "Dashboard"
+    },
+    {
+      "name": "DevSimulation"
+    },
+    {
+      "name": "Diagnostics"
+    },
+    {
+      "name": "Incidents"
+    },
+    {
+      "name": "Investigations"
+    },
+    {
+      "name": "Knowledge"
+    },
+    {
+      "name": "Remediation"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "Tasks"
+    },
+    {
+      "name": "Users"
+    }
+  ]
 }

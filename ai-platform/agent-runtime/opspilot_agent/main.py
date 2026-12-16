@@ -8,16 +8,24 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import SecretStr
 
 from opspilot_agent.investigation.clients import RequestContext
 from opspilot_agent.investigation.models import InvestigationAccepted, InvestigationRequest
 from opspilot_agent.investigation.runner import InvestigationRunner, TenantMismatch
-from opspilot_agent.model_provider import create_chat_model
+from opspilot_agent.metrics import AgentMetrics
+from opspilot_agent.model_provider import attach_observer, create_chat_model
+from opspilot_agent.observability import (
+    configure_logging,
+    install_http_middleware,
+    secret_values,
+)
 from opspilot_agent.reports.models import ReportRequest, ReportResponse
 from opspilot_agent.reports.service import ReportError, ReportNarrator
 from opspilot_agent.settings import Settings, get_settings
+from opspilot_agent.telemetry import instrument_fastapi
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +45,16 @@ def create_app(
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     retry_delays: dict[str, tuple[float, ...]] | None = None,
 ) -> FastAPI:
+    initial_settings = settings_provider()
+    configure_logging(secret_values(initial_settings))
+    metrics = AgentMetrics()
     runner = InvestigationRunner(
         settings_provider,
         model_factory=model_factory,
         transport=outbound_transport,
         clock=clock,
         retry_delays=retry_delays,
+        metrics=metrics,
     )
 
     @asynccontextmanager
@@ -58,6 +70,8 @@ def create_app(
 
     app = FastAPI(title="OpsPilot Agent Runtime", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
+    app.state.metrics = metrics
+    instrument_fastapi(app, initial_settings.environment)
 
     @app.middleware("http")
     async def authenticate_internal_service(request: Request, call_next):
@@ -90,6 +104,9 @@ def create_app(
                     )
         return await call_next(request)
 
+    def _custom_model(configuration: Settings) -> bool:
+        return model_factory is not create_chat_model or configuration.model_provider == "fake"
+
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
         fields = [".".join(str(part) for part in item.get("loc", ()) if part != "body") for item in error.errors()]
@@ -115,7 +132,7 @@ def create_app(
     )
     async def start_investigation(body: InvestigationRequest, request: Request) -> InvestigationAccepted:
         configuration = settings_provider()
-        missing = _missing_run_configuration(configuration, custom_model=model_factory is not create_chat_model)
+        missing = _missing_run_configuration(configuration, custom_model=_custom_model(configuration))
         if missing:
             raise HTTPException(
                 status_code=503,
@@ -144,7 +161,7 @@ def create_app(
     )
     async def write_report(body: ReportRequest) -> ReportResponse:
         configuration = settings_provider()
-        missing = _missing_run_configuration(configuration, custom_model=model_factory is not create_chat_model)
+        missing = _missing_run_configuration(configuration, custom_model=_custom_model(configuration))
         if missing:
             raise HTTPException(
                 status_code=503,
@@ -153,6 +170,7 @@ def create_app(
         if not report_model:
             try:
                 report_model.append(model_factory(configuration))
+                attach_observer(report_model[0], metrics)
             except ValueError as error:  # model configuration problems
                 logger.error("Report model could not be created: %s", type(error).__name__)
                 raise HTTPException(status_code=503, detail="The model provider is not configured.") from None
@@ -173,6 +191,13 @@ def create_app(
             "idempotency_key": request.headers["Idempotency-Key"],
         }
 
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus_metrics() -> Response:
+        # Anonymous by design (docs/operations/metrics.md); never expose it to the public internet.
+        if not settings_provider().metrics_active:
+            raise HTTPException(status_code=404, detail="Not found.")
+        return Response(generate_latest(metrics.registry), media_type=CONTENT_TYPE_LATEST)
+
     @app.get("/health/live")
     def live() -> dict[str, str]:
         return {"status": "live"}
@@ -181,14 +206,20 @@ def create_app(
     def ready(
         configuration: Annotated[Settings, Depends(settings_provider)],
     ) -> dict[str, str]:
-        required = {
-            "OPENROUTER_API_KEY": configuration.openrouter_api_key,
-            "OPENROUTER_MODEL": configuration.openrouter_model,
+        fake = configuration.model_provider == "fake"
+        required: dict[str, Any] = {
             "AGENT_RUNTIME_TO_RAG_TOKEN": configuration.agent_runtime_to_rag_token,
             "DOTNET_WORKER_TO_AGENT_TOKEN": configuration.dotnet_worker_to_agent_token,
             "AGENT_RUNTIME_TO_API_TOKEN": configuration.agent_runtime_to_api_token,
         }
-        if configuration.gemini_fallback_enabled:
+        if not fake:
+            required.update(
+                {
+                    "OPENROUTER_API_KEY": configuration.openrouter_api_key,
+                    "OPENROUTER_MODEL": configuration.openrouter_model,
+                }
+            )
+        if configuration.gemini_fallback_enabled and not fake:
             required.update(
                 {
                     "GEMINI_API_KEY": configuration.gemini_api_key,
@@ -206,13 +237,14 @@ def create_app(
             )
         return {
             "status": "configured",
-            "primary_provider": "openrouter",
+            "primary_provider": "fake" if fake else "openrouter",
             "fallback_provider": (
-                "gemini" if configuration.gemini_fallback_enabled else "disabled"
+                "gemini" if configuration.gemini_fallback_enabled and not fake else "disabled"
             ),
             "external_connectivity": "not_checked",
         }
 
+    install_http_middleware(app, metrics.http)  # last, so it is the outermost middleware
     return app
 
 

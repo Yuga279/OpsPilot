@@ -20,7 +20,7 @@ public static class InvestigationHttp
         new(value, SnakeCase) { StatusCode = statusCode };
 
     public static ObjectResult InternalError(int statusCode, string code, string message) =>
-        new(new { error = new { code, message } }) { StatusCode = statusCode };
+        new(new InternalErrorBody(new InternalErrorDetail(code, message))) { StatusCode = statusCode };
 
     /// <summary>Reads a snake_case JSON body; null when it is missing or malformed.</summary>
     public static async Task<T?> ReadSnakeBodyAsync<T>(HttpRequest request, CancellationToken cancellationToken) where T : class
@@ -49,3 +49,8 @@ public static class InvestigationHttp
 
     public static string ProblemType(string code) => $"https://opspilot.local/problems/{code}";
 }
+
+/// <summary>The error body of every internal route: <c>{ "error": { "code": ..., "message": ... } }</c>.</summary>
+public sealed record InternalErrorBody(InternalErrorDetail Error);
+
+public sealed record InternalErrorDetail(string Code, string Message);

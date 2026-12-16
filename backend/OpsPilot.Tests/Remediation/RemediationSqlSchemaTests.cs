@@ -51,6 +51,7 @@ public sealed class RemediationSqlSchemaTests : IAsyncLifetime
         Assert.Equal(EvidenceKind.PostActionCheck, (await db.IncidentEvidenceItems.SingleAsync()).Kind);
     }
 
+    [Trait("Category", "FailureInjection")]
     [SqlServerFact]
     public async Task Unique_keys_and_the_separation_of_duties_check_hold_in_sql()
     {
@@ -131,6 +132,7 @@ public sealed class RemediationSqlSchemaTests : IAsyncLifetime
         }
     }
 
+    [Trait("Category", "FailureInjection")]
     [SqlServerFact]
     public async Task A_stale_approval_rowversion_is_rejected()
     {

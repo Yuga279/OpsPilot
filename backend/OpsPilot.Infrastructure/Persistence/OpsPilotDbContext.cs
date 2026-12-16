@@ -388,14 +388,21 @@ public sealed class OpsPilotDbContext : DbContext
     {
         RejectAuditMutations();
         ApplyUtcTimes();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        var metrics = MetricObservations.Collect(ChangeTracker);
+        var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+        metrics.ForEach(record => record());
+        return saved;
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         RejectAuditMutations();
         ApplyUtcTimes();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        // Metrics are recorded only once the change has committed (docs/operations/metrics.md).
+        var metrics = MetricObservations.Collect(ChangeTracker);
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        metrics.ForEach(record => record());
+        return saved;
     }
 
     private void RejectAuditMutations()

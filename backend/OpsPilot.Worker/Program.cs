@@ -15,7 +15,10 @@ using OpsPilot.Worker.Investigations;
 using OpsPilot.Worker.Knowledge;
 using OpsPilot.Worker.Remediation;
 using OpenTelemetry.Resources;
+using OpenTelemetry.Metrics;
+using OpsPilot.Integrations.Faults;
 using OpenTelemetry.Trace;
+using OpsPilot.Application.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
 var telemetryEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
@@ -31,9 +34,30 @@ builder.Services.AddOpenTelemetry()
             tracing.AddOtlpExporter(options => options.Endpoint = new Uri(telemetryEndpoint, UriKind.Absolute));
         else if (builder.Environment.IsDevelopment())
             tracing.AddConsoleExporter();
+    })
+    .WithMetrics(metrics =>
+    {
+        // Prometheus text at /metrics (ADR 0029); names and labels in docs/operations/metrics.md.
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddMeter(OpsPilotMetrics.MeterName)
+            .AddPrometheusExporter();
     });
 
+// Fault injection (ADR 0015): configured faults are allowed only in Development and Test; startup fails elsewhere.
+var faultsAllowed = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test");
+var ragFaults = HttpFaultPlan.For(key => builder.Configuration[key], "Rag");
+var agentFaults = HttpFaultPlan.For(key => builder.Configuration[key], "AgentRuntime");
+var reportFaults = HttpFaultPlan.For(key => builder.Configuration[key], "ReportNarrative");
+HttpFaultPlan.EnsureAllowed(faultsAllowed, [
+    ("Faults:Http:Rag", !ragFaults.IsEmpty),
+    ("Faults:Http:AgentRuntime", !agentFaults.IsEmpty),
+    ("Faults:Http:ReportNarrative", !reportFaults.IsEmpty),
+    ("Remediation:Faults", builder.Configuration.GetSection("Remediation:Faults").GetChildren().Any(x => int.TryParse(x.Value, out var n) && n > 0)),
+]);
+
 builder.Services.AddHostedService<Worker>();
+builder.Services.AddHostedService<OutboxBacklogMonitor>();
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -56,7 +80,8 @@ builder.Services.AddSingleton(new RagClientOptions
     ServiceName = "dotnet-worker",
 });
 var indexTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Integrations:RagIndexTimeoutSeconds", 120));
-builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout = indexTimeout);
+builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout = indexTimeout)
+    .AddHttpMessageHandler(() => new HttpFaultHandler(ragFaults));
 builder.Services.AddScoped<IOutboxMessageHandler, IndexDocumentHandler>();
 builder.Services.AddScoped<IOutboxMessageHandler, ReindexDocumentHandler>();
 builder.Services.AddScoped<IOutboxMessageHandler, DeleteDocumentVectorsHandler>();
@@ -69,7 +94,8 @@ builder.Services.AddSingleton(new AgentRuntimeClientOptions
     ServiceName = "dotnet-worker",
 });
 var agentTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Integrations:AgentRuntimeTimeoutSeconds", 30));
-builder.Services.AddHttpClient<IAgentRuntimeClient, AgentRuntimeClient>(client => client.Timeout = agentTimeout);
+builder.Services.AddHttpClient<IAgentRuntimeClient, AgentRuntimeClient>(client => client.Timeout = agentTimeout)
+    .AddHttpMessageHandler(() => new HttpFaultHandler(agentFaults));
 builder.Services.AddScoped<IOutboxMessageHandler, StartInvestigationHandler>();
 builder.Services.AddSingleton(new InvestigationWatchdogOptions
 {
@@ -79,7 +105,7 @@ builder.Services.AddSingleton(new InvestigationWatchdogOptions
 builder.Services.AddHostedService<InvestigationWatchdog>();
 
 // Remediation (Phase 5): simulated execution, deterministic verification, reports and approval expiry (ADR 0025-0028).
-builder.Services.AddSingleton(new SimulationEngine(ScenarioCatalog.Default));
+builder.Services.AddSingleton(SimulationScenarios.Embedded());
 builder.Services.AddSingleton(new RemediationOptions
 {
     SettlePeriod = TimeSpan.FromSeconds(Math.Max(0, builder.Configuration.GetValue("Remediation:SettleSeconds", 30))),
@@ -89,7 +115,7 @@ builder.Services.AddSingleton(new RemediationOptions
 });
 var remediationFaults = new RemediationFaults();
 // Fault hooks exist for failure-injection tests only and are never bound outside Development (ADR 0026).
-if (builder.Environment.IsDevelopment())
+if (faultsAllowed)
     builder.Configuration.GetSection("Remediation:Faults").Bind(remediationFaults);
 builder.Services.AddSingleton(remediationFaults);
 builder.Services.AddSingleton<SimulatedActionExecutor>();
@@ -97,7 +123,8 @@ builder.Services.AddScoped<IOutboxMessageHandler, ExecuteActionHandler>();
 builder.Services.AddScoped<IOutboxMessageHandler, VerifyActionHandler>();
 builder.Services.AddScoped<IOutboxMessageHandler, GenerateReportHandler>();
 var reportTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Integrations:AgentRuntimeReportTimeoutSeconds", 90));
-builder.Services.AddHttpClient<IReportNarrativeClient, ReportNarrativeClient>(client => client.Timeout = reportTimeout);
+builder.Services.AddHttpClient<IReportNarrativeClient, ReportNarrativeClient>(client => client.Timeout = reportTimeout)
+    .AddHttpMessageHandler(() => new HttpFaultHandler(reportFaults));
 builder.Services.AddHostedService<ApprovalExpiryJob>();
 builder.Services.AddHealthChecks()
     .AddCheck(
@@ -125,5 +152,8 @@ app.MapHealthChecks(
     {
         Predicate = check => check.Tags.Contains("ready"),
     });
+// Anonymous Prometheus scraping: on by default only in Development (docs/operations/metrics.md).
+if (builder.Configuration.GetValue("Metrics:Enabled", builder.Environment.IsDevelopment()))
+    app.MapPrometheusScrapingEndpoint();
 
 app.Run();

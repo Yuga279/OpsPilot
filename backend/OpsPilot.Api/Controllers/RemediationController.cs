@@ -24,7 +24,7 @@ namespace OpsPilot.Api.Controllers;
 public sealed class RemediationController(
     OpsPilotDbContext db,
     IAuditWriter audit,
-    SimulationEngine engine,
+    SimulationScenarios scenarios,
     TimeProvider timeProvider,
     IConfiguration configuration,
     ILogger<RemediationController> logger) : ControllerBase
@@ -39,6 +39,12 @@ public sealed class RemediationController(
 
     [HttpPost("remediation")]
     [Authorize(Policy = AuthorizationPolicies.Engineer)]
+    [ProducesResponseType<RemediationRequestResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<RemediationRequestResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> RequestRemediation(Guid id, [FromBody] RemediationRequestBody? body, CancellationToken cancellationToken)
     {
         if (RemediationHttp.TenantId(User) is not Guid tenantId || RemediationHttp.UserId(User) is not Guid userId)
@@ -191,6 +197,8 @@ public sealed class RemediationController(
 
     [HttpGet("remediation")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<RemediationOverviewResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Overview(Guid id, CancellationToken cancellationToken)
     {
         var incident = await db.Incidents.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -230,6 +238,9 @@ public sealed class RemediationController(
 
     [HttpGet("report")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<ReportResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ReportResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Report(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.Incidents.AnyAsync(x => x.Id == id, cancellationToken))
@@ -247,6 +258,8 @@ public sealed class RemediationController(
 
     [HttpGet("audit")]
     [Authorize(Policy = AuthorizationPolicies.Engineer)]
+    [ProducesResponseType<AuditListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Audit(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.Incidents.AnyAsync(x => x.Id == id, cancellationToken))
@@ -278,7 +291,8 @@ public sealed class RemediationController(
             : null;
         var target = serviceExists
             ? new PolicyTarget(proposal.TargetService, state?.DeployedVersion,
-                SimulatedActionEffects.DeploymentHistory(engine.Scenario, proposal.TargetService, state))
+                SimulatedActionEffects.DeploymentHistory(
+                    scenarios.For(await db.ServiceStates.AsNoTracking().ToListAsync(cancellationToken)).Scenario, proposal.TargetService, state))
             : null;
         var parameters = edits ?? proposal.Parameters.ToDictionary(x => x.Key, x => x.Value);
         var productionName = IncidentEnvironment.Production.ToString();
@@ -315,7 +329,7 @@ public static class RemediationHttp
 
     public static Guid? UserId(ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    public static bool IsApprover(ClaimsPrincipal user) => user.IsInRole(nameof(Role.Approver)) || user.IsInRole(nameof(Role.Admin));
+    public static bool IsApprover(ClaimsPrincipal user) => user.IsInRole(nameof(Role.Approver));
 
     public static async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(OpsPilotDbContext db, CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.DisplayName, cancellationToken);

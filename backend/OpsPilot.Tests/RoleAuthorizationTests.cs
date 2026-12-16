@@ -23,7 +23,7 @@ public sealed class RoleAuthorizationTests
     [InlineData(nameof(Role.Approver), AuthorizationPolicies.Admin, false)]
     [InlineData(nameof(Role.Admin), AuthorizationPolicies.Viewer, true)]
     [InlineData(nameof(Role.Admin), AuthorizationPolicies.Engineer, true)]
-    [InlineData(nameof(Role.Admin), AuthorizationPolicies.Approver, true)]
+    [InlineData(nameof(Role.Admin), AuthorizationPolicies.Approver, false)]
     [InlineData(nameof(Role.Admin), AuthorizationPolicies.Admin, true)]
     public async Task Role_policy_matches_the_platform_matrix(string role, string policy, bool expected)
     {

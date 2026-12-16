@@ -161,6 +161,7 @@ def test_max_llm_calls_fails_the_run(tmp_path: Path) -> None:
     assert harness.backend.events_of("StepFailed")[0]["step"] == "GENERATE_HYPOTHESES"
 
 
+@pytest.mark.failure_injection
 def test_llm_node_timeout_fails_with_model_unavailable(tmp_path: Path) -> None:
     class SlowModel(FakeModel):
         async def answer(self, schema, messages):
@@ -243,6 +244,7 @@ def test_task_not_active_stops_the_run_without_a_result(tmp_path: Path) -> None:
     assert harness.backend.evidence_calls == []
 
 
+@pytest.mark.failure_injection
 def test_evidence_failures_are_tolerated_until_none_is_collected(tmp_path: Path) -> None:
     def partial(h: Harness) -> None:
         h.backend.evidence_status = lambda service, op: 500 if op == "Logs" else 200
@@ -260,6 +262,7 @@ def test_evidence_failures_are_tolerated_until_none_is_collected(tmp_path: Path)
     assert result["error_code"] == "evidence_unavailable"
 
 
+@pytest.mark.failure_injection
 def test_knowledge_search_failure_fails_the_run(tmp_path: Path) -> None:
     def configure(h: Harness) -> None:
         h.backend.rag_status = 503
@@ -288,6 +291,7 @@ def test_progress_events_are_best_effort_but_repeated_failure_stops_the_run(tmp_
     assert harness.backend.results == []  # stopped; the .NET watchdog re-dispatches
 
 
+@pytest.mark.failure_injection
 def test_result_is_retried_then_abandoned(tmp_path: Path) -> None:
     def transient(h: Harness) -> None:
         h.backend.result_statuses = [503, 503, 200]
@@ -404,6 +408,7 @@ def _transient() -> httpx.ConnectError:
     return httpx.ConnectError("down", request=httpx.Request("POST", "https://openrouter.test"))
 
 
+@pytest.mark.failure_injection
 def test_fallback_answers_are_recorded_in_events_and_model_usage(tmp_path: Path) -> None:
     primary, fallback = FakeModel(), FakeModel()
     primary.script["TriageOutput"] = lambda i, m: _transient()
@@ -429,6 +434,7 @@ def test_fallback_answers_are_recorded_in_events_and_model_usage(tmp_path: Path)
     assert completed["payload"]["provider"] == "gemini"
 
 
+@pytest.mark.failure_injection
 def test_both_models_failing_is_model_unavailable(tmp_path: Path) -> None:
     primary, fallback = FakeModel(), FakeModel()
     primary.script["TriageOutput"] = lambda i, m: _transient()
@@ -451,6 +457,7 @@ def test_both_models_failing_is_model_unavailable(tmp_path: Path) -> None:
 # ----- checkpoint, resume, idempotent re-dispatch ---------------------------------------
 
 
+@pytest.mark.failure_injection
 def test_resume_after_restart_continues_from_the_last_completed_node(tmp_path: Path) -> None:
     async def scenario():
         backend = FakeBackend()
@@ -503,6 +510,7 @@ def test_running_task_is_reported_running_and_not_started_twice(tmp_path: Path) 
     assert len(harness.backend.results) == 1
 
 
+@pytest.mark.failure_injection
 def test_undelivered_result_keeps_the_checkpoint_and_is_reposted(tmp_path: Path) -> None:
     async def scenario():
         backend = FakeBackend()
@@ -574,6 +582,7 @@ def test_failed_run_acknowledged_is_also_retired(tmp_path: Path) -> None:
         assert db.execute("select count(*) from checkpoints").fetchone()[0] == 0
 
 
+@pytest.mark.failure_injection
 def test_409_other_than_task_not_active_is_retried(tmp_path: Path) -> None:
     def configure(h: Harness) -> None:
         h.backend.result_statuses = [409, 409, 200]

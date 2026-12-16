@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from opspilot_agent.investigation.errors import OutputValidationError
 from opspilot_agent.investigation.graph import STRUCTURED_OUTPUT_METHOD
 from opspilot_agent.investigation.prompts import PromptSet, build_messages, describe_validation_error
-from opspilot_agent.model_provider import ModelUsage
+from opspilot_agent.model_provider import CURRENT_STEP, ModelUsage
 from opspilot_agent.reports.models import (
     ITEM_MAX,
     LIST_MAX,
@@ -134,6 +134,7 @@ class ReportNarrator:
             if remaining <= 0:
                 raise ReportError("model_unavailable", "The model timed out.")
             messages = build_messages(self._prompts, _STEP, sections, correction=correction)
+            CURRENT_STEP.set(_STEP)  # the metric label
             try:
                 raw, usage = await asyncio.wait_for(self._invoke(messages), remaining)
             except TimeoutError as error:

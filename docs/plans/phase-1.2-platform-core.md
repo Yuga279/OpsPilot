@@ -224,7 +224,13 @@ successful handling. CI passes.
 - [x] W3C trace-parent continuity is asserted at API-to-outbox, worker-to-RAG,
   and Python server-span boundaries; OTLP export is configurable.
 - [x] Contract snapshots committed.
-- [ ] CI contract drift check active.
+- [x] CI contract drift check active. Evidence (2026-12-15): `ContractSnapshotTests`
+  compares the generated .NET public and internal documents with the committed
+  snapshots in `dotnet test`; `export_openapi.py --check` does the same for the RAG API
+  and the Agent Runtime in the CI python job.
+- [ ] Follow-up, not done: generate .NET clients and frontend types from the
+  snapshots. `frontend/opspilot-web/src/api/types.ts` is still hand-written, so
+  frontend types can drift from the contract without CI noticing.
 - [x] Frontend shell with sign-in, user switcher, and shared states.
 - [x] Remote CI green with the SQL Server integration job (local suites green;
   [GitHub Actions run](https://github.com/Yuga279/OpsPilot/actions/runs/48528670932)).

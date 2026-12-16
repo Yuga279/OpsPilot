@@ -179,6 +179,7 @@ public sealed class KnowledgeApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Duplicate_upload_returns_409_with_the_existing_document_id_until_it_is_deleted()
     {
@@ -451,6 +452,7 @@ public sealed class KnowledgeApiTests : IAsyncLifetime
         Assert.Equal(KnowledgeApiFactory.TenantB, Assert.Single(_factory.Rag.SearchCalls).Context.TenantId);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Theory]
     [InlineData(true, false, HttpStatusCode.GatewayTimeout)]
     [InlineData(false, true, HttpStatusCode.ServiceUnavailable)]

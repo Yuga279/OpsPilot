@@ -21,7 +21,7 @@ const seededUsers = [
   { id: '10000000-0000-0000-0000-000000000001', label: 'Viewer', summary: 'Read-only access to incidents and knowledge' },
   { id: '10000000-0000-0000-0000-000000000002', label: 'Engineer', summary: 'Create and progress incidents, upload runbooks' },
   { id: '10000000-0000-0000-0000-000000000003', label: 'Approver', summary: 'Everything an engineer can do, plus approvals' },
-  { id: '10000000-0000-0000-0000-000000000004', label: 'Admin', summary: 'Full access, including knowledge administration' },
+  { id: '10000000-0000-0000-0000-000000000004', label: 'Admin', summary: 'Manages users and knowledge; cannot approve remediation' },
 ] as const
 
 const navigation: { section: Section; href: string; label: string; soon?: boolean }[] = [

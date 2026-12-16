@@ -10,7 +10,11 @@ secrets. Do not add production data, credentials, or copied customer logs.
 | `incidents/` | Past incident write-ups: summary, timeline, root cause, resolution, follow-ups. Includes an earlier connection-pool incident (Payment API 2.1.3). |
 | `eval/rag-questions.jsonl` | RAG evaluation questions, one JSON object per line. |
 
-Simulated logs for Phase 4 will be added under `simulated-logs/` by that phase.
+`simulated-logs/` holds the simulation scenarios (one JSON file each, embedded into `OpsPilot.Application`):
+
+- `payment-db-pool-exhaustion.json`: the Phase 4 demo scenario.
+- `inventory-db-cpu-spike.json` and `notification-third-party-outage.json`: Phase 6 agent-evaluation variants
+  where a different cause is true (ADR 0030). See `docs/scenarios/`.
 
 ## `eval/rag-questions.jsonl` schema
 

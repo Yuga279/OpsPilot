@@ -30,6 +30,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
     private static OutboxDispatchMessage Verify(Guid action) =>
         RemediationHarness.ActionMessage(TenantA, RemediationMessageTypes.VerifyAction, action);
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Acceptance_a_rollback_executes_once_recovers_resolves_and_reports_facts_from_sql()
     {
@@ -49,7 +50,9 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
             Assert.Equal(1, await db.OutboxMessages.CountAsync(x => x.Type == RemediationMessageTypes.VerifyAction));
             var payment = await db.ServiceStates.SingleAsync(x => x.ServiceKey == "payment-api");
             Assert.Equal("2.3.1", payment.DeployedVersion);
-            Assert.Null(payment.ActiveScenario);
+            // The fault is off (no start time) but the tenant keeps its scenario (SimulationScenarios).
+            Assert.Null(payment.ScenarioStartedAtUtc);
+            Assert.Equal("payment-db-pool-exhaustion", payment.ActiveScenario);
             Assert.Equal(EvidenceKind.PreActionBaseline, (await db.IncidentEvidenceItems.SingleAsync(x => x.Id == stored.BaselineEvidenceId)).Kind);
         }
 
@@ -125,6 +128,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
         Assert.Equal(0, await db.IncidentEvidenceItems.CountAsync(x => x.Kind == EvidenceKind.PostActionCheck));
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_timeout_after_applying_is_reconciled_without_applying_twice()
     {
@@ -151,6 +155,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
         Assert.Contains(await check.AuditEvents.Select(x => x.Action).ToListAsync(), a => a == "action.reconciled");
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_timeout_before_applying_is_retried_and_applies_once()
     {
@@ -169,6 +174,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
         Assert.Equal(2, stored.Attempt);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_timeout_on_the_final_attempt_with_nothing_applied_fails_the_action()
     {
@@ -182,6 +188,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
         Assert.Equal(IncidentStatus.Failed, (await db.Incidents.SingleAsync(x => x.Id == incident)).Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task An_executor_failure_fails_the_action_and_the_incident()
     {
@@ -196,6 +203,7 @@ public sealed class RemediationWorkerTests : IAsyncLifetime
         Assert.Equal(0, await db.AppliedSimulatedActions.CountAsync());
     }
 
+    [Trait("Category", "FailureInjection")]
     [Theory]
     [InlineData("tampered-parameters")]
     [InlineData("rejected")]

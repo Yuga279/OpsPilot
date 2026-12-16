@@ -46,7 +46,8 @@ public static class SimulatedActionEffects
                 var faulty = service?.FaultyVersion;
                 if (faultActive && (faulty is null || !string.Equals(target, faulty, StringComparison.Ordinal)))
                 {
-                    state.ActiveScenario = null;
+                    // Clearing the start time stops the fault; the scenario name stays so the tenant keeps its
+                    // scenario's services and deployment history (SimulationScenarios).
                     state.ScenarioStartedAtUtc = null;
                     ClearHealthFloor(scenario, serviceKey, states);
                     effect = LeakRemoved;
