@@ -45,9 +45,18 @@ internal static class MigrationProgram
                 Console.WriteLine($"Applied: {migration.Id}");
             }
 
+            if (command.SeedPath is not null)
+            {
+                // Development data only; the script is idempotent and is not recorded as a migration.
+                await using var seedCommand = connection.CreateCommand();
+                seedCommand.CommandText = await File.ReadAllTextAsync(command.SeedPath, Encoding.UTF8);
+                await seedCommand.ExecuteNonQueryAsync();
+                Console.WriteLine($"Seeded: {Path.GetFileName(command.SeedPath)}");
+            }
+
             return 0;
         }
-        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or ArgumentException)
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or ArgumentException or IOException)
         {
             Console.Error.WriteLine($"Migration failed: {exception.Message}");
             return 1;
@@ -57,6 +66,7 @@ internal static class MigrationProgram
     internal static MigrationCommand ParseArguments(string[] args)
     {
         string? connectionString = null;
+        string? seedPath = null;
         var verifyOnly = false;
         for (var index = 0; index < args.Length; index++)
         {
@@ -68,15 +78,23 @@ internal static class MigrationProgram
                 case "--verify":
                     verifyOnly = true;
                     break;
+                case "--seed" when index + 1 < args.Length:
+                    seedPath = args[++index];
+                    break;
                 default:
-                    throw new ArgumentException("Usage: OpsPilot.Migrations --connection <PostgreSQL connection string> [--verify].");
+                    throw new ArgumentException("Usage: OpsPilot.Migrations --connection <PostgreSQL connection string> [--verify | --seed <SQL file>].");
             }
         }
+
+        if (verifyOnly && seedPath is not null)
+            throw new ArgumentException("--verify and --seed cannot be combined.");
+        if (seedPath is not null && !File.Exists(seedPath))
+            throw new ArgumentException($"Seed script '{seedPath}' was not found.");
 
         connectionString ??= Environment.GetEnvironmentVariable("ConnectionStrings__Default");
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new ArgumentException("A PostgreSQL connection string is required. Pass --connection or set ConnectionStrings__Default.");
-        return new MigrationCommand(OpsPilot.Migrations.PostgresConnectionString.Normalize(connectionString), verifyOnly);
+        return new MigrationCommand(OpsPilot.Migrations.PostgresConnectionString.Normalize(connectionString), verifyOnly, seedPath);
     }
 
     internal static IReadOnlyList<MigrationScript> LoadMigrations()
@@ -185,6 +203,6 @@ internal static class MigrationProgram
         }
     }
 
-    internal sealed record MigrationCommand(string ConnectionString, bool VerifyOnly);
+    internal sealed record MigrationCommand(string ConnectionString, bool VerifyOnly, string? SeedPath = null);
     internal sealed record MigrationScript(string Id, string Sql, string Checksum);
 }

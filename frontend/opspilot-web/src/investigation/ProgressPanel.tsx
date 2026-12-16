@@ -25,6 +25,15 @@ function time(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString()
 }
 
+// The app routes on the URL hash, so scroll to the section instead of linking to its id.
+function goToRemediation() {
+  const heading = document.getElementById('remediation-title')
+  if (!heading) return
+  heading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  heading.setAttribute('tabindex', '-1')
+  heading.focus({ preventScroll: true })
+}
+
 interface Props {
   task: TaskResponse
   events: InvestigationEventResponse[]
@@ -94,10 +103,14 @@ export function ProgressPanel({ task, events, streamState, canCancel, cancelling
             <li key={step} className="investigation-step investigation-step-later" data-step={step}>
               <span className="investigation-step-icon" aria-hidden="true" />
               <span className="investigation-step-name">{stepLabel(step)}</span>
-              <span className="investigation-step-state">Pending — Phase 5</span>
+              <span className="investigation-step-state">In Remediation</span>
             </li>
           ))}
         </ol>
+        <p className="investigation-muted investigation-stream">
+          Policy, approval, action, verification and the report happen in the Remediation section once a remediation is requested.{' '}
+          <button type="button" className="investigation-link-button" onClick={goToRemediation}>Go to Remediation</button>
+        </p>
         {streamText[streamState] && <p className="investigation-muted investigation-stream">{streamText[streamState]}</p>}
       </div>
 

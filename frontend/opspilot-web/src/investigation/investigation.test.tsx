@@ -170,15 +170,16 @@ describe('start button', () => {
 })
 
 describe('progress and streaming', () => {
-  it('updates steps from SSE events, shows Phase 5 steps and the fallback notice', async () => {
+  it('updates steps from SSE events, points remediation steps to Remediation and shows the fallback notice', async () => {
     mockApi({ 'GET /api/incidents/inc-1/investigations': () => list(task()), 'GET /api/incidents/inc-1/evidence': () => noEvidence })
     renderPanel()
     await screen.findByText('Progress')
     const es = await FakeEventSource.opened()
     const step = (name: string) => document.querySelector(`[data-step="${name}"]`) as HTMLElement
     expect(within(step('TRIAGE')).getByText('Pending')).toBeInTheDocument()
-    expect(within(step('EVALUATE_POLICY')).getByText('Pending — Phase 5')).toBeInTheDocument()
-    expect(screen.getAllByText('Pending — Phase 5')).toHaveLength(5)
+    expect(within(step('EVALUATE_POLICY')).getByText('In Remediation')).toBeInTheDocument()
+    expect(screen.getAllByText('In Remediation')).toHaveLength(5)
+    expect(screen.getByRole('button', { name: 'Go to Remediation' })).toBeInTheDocument()
 
     act(() => { es.emit('StepStarted', event(1, 'StepStarted', 'TRIAGE')) })
     expect(within(step('TRIAGE')).getByText('Running')).toBeInTheDocument()

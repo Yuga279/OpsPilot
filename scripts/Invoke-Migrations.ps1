@@ -1,7 +1,9 @@
 param(
     [switch]$NoBuild,
     # Allow a database server that is not on this machine (for example a shared or staging server).
-    [switch]$AllowRemote
+    [switch]$AllowRemote,
+    # After migrating, load the demo tenant and users (infrastructure\seed\development-data.sql). Idempotent.
+    [switch]$Seed
 )
 
 # Applies pending schema migrations (infrastructure\sql) to the database named by
@@ -50,6 +52,9 @@ if (-not $isLocal -and -not $AllowRemote) {
 $runArguments = @('--project', (Join-Path $repositoryRoot 'backend\OpsPilot.Migrations\OpsPilot.Migrations.csproj'))
 if ($NoBuild) {
     $runArguments += '--no-build'
+}
+if ($Seed) {
+    $runArguments += @('--', '--seed', (Join-Path $repositoryRoot 'infrastructure\seed\development-data.sql'))
 }
 dotnet run @runArguments
 exit $LASTEXITCODE
