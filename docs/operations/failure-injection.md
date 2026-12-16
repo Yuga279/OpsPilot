@@ -185,5 +185,5 @@ Expected: no execution.
 - **Prometheus and Grafana evidence** (matching metrics and traces for the acceptance gate) is out of scope of this suite.
 - **Python tests that need real providers** (`test_live_models.py`, `test_live_providers.py`) are opt-in, are not
   tagged, and were not run.
-- The `failure-injection` CI job has not run on GitHub yet; Linux behaviour of the whole tagged .NET set is
-  unverified locally (Windows host).
+- The `failure-injection` CI job passed on GitHub Actions on 2026-12-16 (PR #6, run 49721031671), so the tagged
+  set also passes on Linux with a SQL Server service container.
