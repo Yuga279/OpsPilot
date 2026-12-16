@@ -68,7 +68,7 @@ jobs:
       - name: Restore
         run: dotnet restore backend/OpsPilot.Tests/OpsPilot.Tests.csproj
       - name: Run SQL Server integration tests
-        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~RemediationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests"
+        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~RemediationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests|FullyQualifiedName~HostileIncidentSqlTests"
       - name: Exercise release migration CLI against master test database
         shell: pwsh
         run: |

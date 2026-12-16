@@ -61,3 +61,25 @@ covers all four. Request count and error rate come from its `_count` series.
 | `opspilot_rag_operation_duration_seconds` | histogram | `operation` (`index`, `search`, `delete`), `outcome` | A RAG operation finishes. |
 | `opspilot_embedding_request_duration_seconds` | histogram | `provider`, `outcome` | One embedding call returns or fails. |
 | `opspilot_vector_store_request_duration_seconds` | histogram | `operation` (`upsert`, `query`, `delete`, `describe`), `outcome` | One Pinecone call returns or fails. |
+
+## Verification (2026-12-16)
+
+Checked on the end-to-end stack without Prometheus, by reading each
+service's `/metrics` directly after the Playwright demo flow (an
+investigation, an approval, a rollback and a verified recovery) plus one
+document upload and search:
+
+- All four services answered `/metrics` and export
+  `http_server_request_duration_seconds` with route templates.
+- All 16 metrics above are exported. 14 have samples from the run. Two are
+  declared with no samples, as expected: `opspilot_llm_tokens_total` (the test
+  model reports no usage) and `opspilot_llm_fallback_total` (no fallback
+  happened).
+- Every metric queried by the committed Grafana dashboard (21 names across 28
+  queries) exists in the scrapes.
+- No label carries a tenant, incident, action or document ID, and no
+  simulated-system number is exported. The only UUID is OpenTelemetry's
+  per-process `service_instance_id` on `target_info`.
+
+Not yet done: the same check through Prometheus and the Grafana dashboard
+(ADR 0029).

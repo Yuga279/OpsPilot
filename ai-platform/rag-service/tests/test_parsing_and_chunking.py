@@ -1,5 +1,7 @@
 import pytest
-from pdf_fixtures import make_encrypted_pdf, make_pdf
+import time
+
+from pdf_fixtures import make_encrypted_pdf, make_flate_bomb_pdf, make_pdf
 
 from opspilot_rag.chunking import HEADING_SEPARATOR, chunk_sections, estimate_tokens
 from opspilot_rag.errors import RagServiceError
@@ -110,6 +112,20 @@ def test_pdf_page_cap_is_enforced() -> None:
     limits = ParseLimits(max_pdf_pages=1, max_extracted_characters=100_000)
 
     assert error_code(parse_document, "application/pdf", make_pdf(["a", "b"]), limits) == "too_many_pages"
+
+
+@pytest.mark.parametrize("inflated_mb", [100, 400])
+def test_a_flate_bomb_pdf_is_rejected_without_inflating_it(inflated_mb: int) -> None:
+    # A valid signature and structure, a few hundred KB on the wire, far more once inflated. pypdf stops a flate
+    # stream at 75 MB of output, so the page is refused as malformed instead of being expanded and chunked.
+    data = make_flate_bomb_pdf(inflated_mb * 1_048_576)
+    assert len(data) < 2_000_000
+
+    started = time.monotonic()
+    code = error_code(parse_document, "application/pdf", data, ParseLimits(10, 100_000))
+
+    assert code in {"malformed_pdf", "text_too_large"}
+    assert time.monotonic() - started < 60
 
 
 def test_pdf_without_text_reports_no_text() -> None:

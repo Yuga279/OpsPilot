@@ -47,12 +47,10 @@ plan](../plans/production-deployment.md) holds the sequenced work. The
 
 - The Prometheus configuration and the Grafana dashboard are committed but
   have not been run locally: neither tool is installed on the development
-  machine (ADR 0029).
+  machine (ADR 0029). Every service's `/metrics` output has been checked
+  directly against the metric contract and the dashboard's queries.
 - The Python services default to `ENVIRONMENT=production`, so `/metrics` is
   off unless `ENVIRONMENT` or `METRICS_ENABLED` is set.
-- RAG outbound HTTP spans include the Pinecone host URL, which carries the
-  tenant namespace in its path. This is not a secret, but it identifies a
-  tenant in trace storage.
 
 ## Gaps before production
 

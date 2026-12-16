@@ -249,6 +249,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseForwardedHeaders();
+// Browsers must not sniff a response into an executable type: every API response declares its content type.
+app.Use((context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return next(context);
+});
 app.UseExceptionHandler();
 app.UseCors();
 app.UseAuthentication();

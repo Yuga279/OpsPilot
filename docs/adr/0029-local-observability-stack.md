@@ -43,6 +43,10 @@ Partly validated 2026-12-15. The configuration is committed
 `opspilot-overview` dashboard), every backend exposes `/metrics` to the
 contract in [metrics.md](../operations/metrics.md)
 (`Observability/MetricsEndpointTests` and the Python metrics tests), and
-`scripts/Start-Monitoring.ps1 -CheckOnly` correctly reports the missing binaries. Prometheus and Grafana are not
+`scripts/Start-Monitoring.ps1 -CheckOnly` correctly reports the missing binaries. On 2026-12-16 every
+service's `/metrics` was read directly on the end-to-end stack after the demo
+flow: all 16 contract metrics are exported, 14 with samples, and every metric
+the dashboard queries exists (see the verification section of
+[metrics.md](../operations/metrics.md)). Prometheus and Grafana are not
 installed on the development machine, so the dashboard has **not** yet been
 seen with live metrics. This ADR is verified when it has.

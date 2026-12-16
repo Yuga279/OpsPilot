@@ -79,7 +79,7 @@ Test names below are in `backend/OpsPilot.Tests/` (.NET) or
 
 | Threat | Mitigation | Tests |
 |---|---|---|
-| Keys leak into logs, traces or state | Keys stay in each app's own configuration; logs redact; tokens never enter LangGraph state | `Observability/SecretLoggingTests`, Python observability tests |
+| Keys or tenant identifiers leak into logs, traces or state | Keys stay in each app's own configuration and travel in headers; logs redact; tokens never enter LangGraph state; RAG spans replace the Pinecone namespace with `{namespace}` | `Observability/SecretLoggingTests`, Python observability tests, `test_span_url_redaction.py` |
 | Provider outage hides an auth error | Fallback only on timeout, 429 and 5xx; authentication errors surface (ADR 0005) | Python model-provider tests (`failure_injection` marker) |
 | Embedding identity drift corrupts the index | One embedding identity, no cross-provider fallback (ADR 0004) | RAG embedding tests |
 
@@ -87,12 +87,12 @@ Test names below are in `backend/OpsPilot.Tests/` (.NET) or
 
 | Threat | Mitigation | Tests |
 |---|---|---|
-| Malicious uploads (executables, archives, bombs, encrypted or malformed PDFs, oversize) | Extension allowlist, content signature check, UTF-8 check, size limit in .NET; parsing limits in RAG (ADR 0019) | `Security/UploadSecurityTests`, `Knowledge/DocumentUploadPolicyTests`, `test_parsing_and_chunking.py` (malformed, encrypted, page cap) |
+| Malicious uploads (executables, archives, bombs, encrypted or malformed PDFs, oversize) | Extension allowlist, content signature check, UTF-8 check, size limit in .NET; parsing limits in RAG, including pypdf's 75 MB cap on an inflated stream (ADR 0019) | `Security/UploadSecurityTests`, `Knowledge/DocumentUploadPolicyTests`, `test_parsing_and_chunking.py` (malformed, encrypted, page cap, flate bomb) |
 | Prompt injection in documents, logs, incident text or passages changes the agent's instructions | Untrusted text goes only into delimited data sections | `test_investigation_prompt_injection.py`, `test_report_api.py::test_prompt_injection_stays_in_a_data_section` |
 | The model proposes a dangerous or unlisted action | .NET validates results: action allowlist, known targets in the tenant, parameter policy; invented fields ignored (ADR 0024, ADR 0025) | `Security/PromptInjectionTests`, `test_output_stays_schema_valid_and_allowlisted_despite_injection`, `test_a_model_that_obeys_the_injection_is_still_contained` |
 | Execution without approval | Approval is bound to a hash of action, target, parameters and version; any change invalidates it; the worker rechecks before applying (ADR 0025, ADR 0026) | The approval-binding suite in `Remediation/` (`RemediationApiTests`, `RemediationUnitTests`, `RemediationWorkerTests`) |
 | Invented evidence or citations | Hypotheses may cite only evidence issued to their task; unresolved citations removed or marked `Unverified` (ADR 0024) | `Investigations/InvestigationApiTests`, agent graph tests |
-| Stored script in incident text | Text is stored verbatim and returned as JSON; React escapes output | `Security/PromptInjectionTests` |
+| Stored script in incident text | Text is stored verbatim and returned as JSON with `X-Content-Type-Options: nosniff`; React escapes output | `Security/PromptInjectionTests`, `Security/HostileIncidentSqlTests` (create over HTTP on SQL Server), `Security/SecurityHeadersTests` |
 
 ## Supply chain
 
@@ -108,11 +108,7 @@ Findings and accepted exceptions are recorded in
 | Static bearer tokens between services | No mTLS or workload identity locally | Private networking plus workload identity or mTLS |
 | A proposal may target a service other than the incident's | The policy checks that the target exists in the tenant, not that it matches the incident; a human approver still sees the target | Decide whether the policy should require the incident's service |
 | A PDF with a valid signature but a broken body passes .NET | .NET checks only the signature; the RAG parser then rejects it and the document shows as failed | Acceptable; recorded by a test |
-| No explicit decompression-bomb case for a valid-signature PDF | The 10 MB size limit and the page cap bound the work | Add a RAG test |
-| No `X-Content-Type-Options: nosniff` header | Responses are JSON and the UI does not render raw HTML | Add the header at the API or the edge |
-| Tenant namespace visible in RAG trace URLs | httpx spans record the Pinecone URL | Scrub the path in span processing |
 | Secrets in local `.env` files | Development convenience | Platform secret store in production |
-| Creating an incident with hostile text is not tested over HTTP | It needs a real SQL Server (serializable transaction) | Add it to the SQL integration job |
 
 Review this model whenever a trust boundary, an internal route, an external
 provider or the remediation policy changes.
