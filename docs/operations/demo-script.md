@@ -10,10 +10,12 @@ test model.
 
 ## Before the demo
 
-1. All five apps are running (`.\run-all.ps1`), and the database is
-   initialized and seeded:
+1. All five apps are running (`.\run-all.ps1`). It applies the migrations and
+   the demo seed to the PostgreSQL database in `ConnectionStrings__Default`
+   first. On a new local server, create the database once:
 
    ```powershell
+   $env:PGPASSWORD = '...'
    .\scripts\Initialize-LocalDatabase.ps1
    .\scripts\Seed-DevelopmentData.ps1
    ```
@@ -26,7 +28,8 @@ test model.
    **OpsPilot overview** dashboard.
 4. Optional: rehearse with no provider keys. Run the stack with the test model
    instead: `.\scripts\Start-E2EStack.ps1`, then open `http://localhost:5183`.
-   That stack uses its own disposable database. Stop it with
+   That stack creates its own disposable database on the PostgreSQL server
+   named by `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD`. Stop it with
    `.\scripts\Stop-E2EStack.ps1`.
 
 ## The flow
