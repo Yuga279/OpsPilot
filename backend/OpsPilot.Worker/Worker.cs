@@ -1,6 +1,7 @@
 namespace OpsPilot.Worker;
 
 using System.Diagnostics;
+using OpsPilot.Application.Observability;
 using System.Net.Http.Headers;
 
 public class Worker(
@@ -154,6 +155,8 @@ public class Worker(
             {
                 if (!await store.MarkSucceededAsync(message.Id, owner, cancellationToken))
                     logger.LogWarning("Outbox message {MessageId} completion was rejected because its lease is no longer owned.", message.Id);
+                else
+                    OpsPilotMetrics.OutboxDelivered(message.Type, "succeeded");
             }
             else
             {
@@ -214,6 +217,8 @@ public class Worker(
             case OutboxHandlerResult.SucceededResult:
                 if (!await store.MarkSucceededAsync(message.Id, owner, cancellationToken))
                     logger.LogWarning("Outbox message {MessageId} completion was rejected because its lease is no longer owned.", message.Id);
+                else
+                    OpsPilotMetrics.OutboxDelivered(message.Type, "succeeded");
                 break;
             case OutboxHandlerResult.RetryResult retry:
                 await MarkRetryAsync(store, owner, message, retry.Error, cancellationToken);
@@ -246,6 +251,11 @@ public class Worker(
         {
             logger.LogWarning("Outbox message {MessageId} retry was rejected because its lease is no longer owned.", message.Id);
         }
+        else
+        {
+            // MarkFailedAsync dead-letters the message once it has used its last attempt.
+            OpsPilotMetrics.OutboxDelivered(message.Type, message.Attempts >= MaxAttempts ? "dead_lettered" : "retry");
+        }
     }
 
     private async Task MarkDeadLetterAsync(
@@ -257,5 +267,7 @@ public class Worker(
     {
         if (!await store.MarkDeadLetterAsync(message.Id, owner, error, cancellationToken))
             logger.LogWarning("Outbox message {MessageId} dead-letter update was rejected because its lease is no longer owned.", message.Id);
+        else
+            OpsPilotMetrics.OutboxDelivered(message.Type, "dead_lettered");
     }
 }

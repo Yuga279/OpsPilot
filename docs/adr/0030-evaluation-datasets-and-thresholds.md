@@ -45,4 +45,16 @@ that were not measured. Acceptance gates need numbers to compare against.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 2, 4, and 6 evaluation reports.
+Partly validated 2026-12-15.
+
+- RAG: the live run of 2026-12-10 met the thresholds on 41 questions
+  (`reports/rag-2026-12-10-live.md`). The two Phase 6 runbooks and questions
+  q42–q47 have had only the offline pipeline check
+  (`reports/rag-2026-12-15-offline.md`); a live rerun is still needed.
+- Agent: the Payment API scenario passed 5 of 5 live runs on 2026-12-10
+  (`reports/investigation-2026-12-10-live.md`). The Phase 6 runner covers all
+  three scenarios; its offline run with the test model
+  (`reports/agent-2026-12-15-offline.md`) confirmed the pipeline and the
+  scoring, which correctly marks the test model's wrong causes as incorrect.
+  The Inventory and Notification scenarios have **not** been run with a real
+  model, so the agent thresholds are not yet shown for them.

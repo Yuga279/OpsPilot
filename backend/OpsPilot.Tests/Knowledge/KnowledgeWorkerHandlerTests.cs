@@ -53,6 +53,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Contains(await db.AuditEvents.ToListAsync(), x => x.Action == "knowledge.document.indexed");
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_transient_failure_retries_and_keeps_the_document_indexing()
     {
@@ -65,6 +66,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Equal(KnowledgeDocumentStatus.Indexing, (await ReadAsync(document.Id)).Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_transient_failure_on_the_last_attempt_fails_the_document_with_its_reason()
     {
@@ -80,6 +82,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Equal("Indexing failed after 5 attempts: Provider down.", stored.FailureMessage);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_terminal_failure_fails_the_document_at_once()
     {
@@ -95,6 +98,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Equal("Encrypted PDFs are not supported.", stored.FailureMessage);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task A_missing_file_fails_the_document()
     {
@@ -107,6 +111,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Empty(_rag.IndexCalls);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Redelivery_after_success_does_not_index_again()
     {
@@ -120,6 +125,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Single(_rag.IndexCalls);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Theory]
     [InlineData(KnowledgeDocumentStatus.Deleting)]
     [InlineData(KnowledgeDocumentStatus.Deleted)]
@@ -191,6 +197,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Contains(await db.AuditEvents.ToListAsync(), x => x.Action == "knowledge.document.deleted");
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Delete_retries_transient_failures_and_records_the_final_one()
     {
@@ -223,6 +230,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Equal([ids[0]], Assert.Single(_rag.DeleteCalls).Ids);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task An_unexpected_exception_propagates_before_the_last_attempt_so_the_worker_retries()
     {
@@ -235,6 +243,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.Equal(KnowledgeDocumentStatus.Indexing, (await ReadAsync(document.Id)).Status);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task An_unexpected_exception_on_the_last_attempt_fails_the_document_instead_of_leaving_it_indexing()
     {
@@ -265,6 +274,7 @@ public sealed class KnowledgeWorkerHandlerTests : IDisposable
         Assert.True(stored.CanDelete);
     }
 
+    [Trait("Category", "FailureInjection")]
     [Fact]
     public async Task Invalid_payloads_are_dead_lettered()
     {

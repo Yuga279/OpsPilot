@@ -2,10 +2,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, PrivateAttr, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from opspilot_rag.faults import FaultPlan
+
 _SERVICE_ROOT = Path(__file__).resolve().parents[1]
+FAULT_TARGETS = frozenset({"embedding", "pinecone"})
+FAKE_EMBEDDING_DIMENSION = 768
 
 
 class Settings(BaseSettings):
@@ -15,7 +19,14 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
     )
 
-    embedding_provider: Literal["gemini", "openrouter"] = "gemini"
+    # Anything but development or test is treated as production: test-only features refuse to start.
+    environment: Literal["development", "test", "production"] = "production"
+    metrics_enabled: bool | None = None  # default: on in development and test, off otherwise
+    fault_injection: str | None = None  # ADR 0015, e.g. "embedding=status_429:1;pinecone=unavailable:3"
+    # "fake" uses the offline hashing embedder, "memory" a process-local vector store (tests, keyless CI).
+    vector_store: Literal["pinecone", "memory"] = "pinecone"
+
+    embedding_provider: Literal["gemini", "openrouter", "fake"] = "gemini"
     embedding_dimension: int | None = Field(default=None, gt=0)
     embedding_config_version: str = "v1"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
@@ -50,14 +61,53 @@ class Settings(BaseSettings):
     pinecone_timeout_seconds: float = Field(default=30.0, gt=0.0)
     index_validation_cache_seconds: float = Field(default=300.0, ge=0.0)
 
+    _fault_plan: FaultPlan | None = PrivateAttr(default=None)
+
+    @model_validator(mode="after")
+    def _refuse_test_only_features_in_production(self) -> "Settings":
+        plan = FaultPlan.parse(self.fault_injection, FAULT_TARGETS)  # also rejects a malformed value
+        if self.environment == "production":
+            if plan:
+                raise ValueError("FAULT_INJECTION must not be set when ENVIRONMENT is production.")
+            if self.embedding_provider == "fake":
+                raise ValueError("EMBEDDING_PROVIDER=fake must not be used when ENVIRONMENT is production.")
+            if self.vector_store == "memory":
+                raise ValueError("VECTOR_STORE=memory must not be used when ENVIRONMENT is production.")
+        if self.embedding_provider == "fake":
+            # The fake embedder needs no model or key; give it a dimension and identity of its own.
+            self.embedding_dimension = self.embedding_dimension or FAKE_EMBEDDING_DIMENSION
+            self.pinecone_index_embedding_identity = self.pinecone_index_embedding_identity or (
+                self.active_embedding_identity
+            )
+        if self.vector_store == "memory":
+            self.pinecone_index_name = self.pinecone_index_name or "memory"
+        return self
+
+    @property
+    def fault_plan(self) -> FaultPlan:
+        """One plan per settings object, so each injected fault is consumed once."""
+        if self._fault_plan is None:
+            self._fault_plan = FaultPlan.parse(self.fault_injection, FAULT_TARGETS)
+        return self._fault_plan
+
+    @property
+    def metrics_active(self) -> bool:
+        if self.metrics_enabled is not None:
+            return self.metrics_enabled
+        return self.environment in ("development", "test")
+
     @property
     def active_embedding_model(self) -> str | None:
+        if self.embedding_provider == "fake":
+            return "hashing"
         if self.embedding_provider == "gemini":
             return self.gemini_embedding_model
         return self.openrouter_embedding_model
 
     @property
     def active_embedding_api_key(self) -> SecretStr | None:
+        if self.embedding_provider == "fake":
+            return None
         if self.embedding_provider == "gemini":
             return self.gemini_api_key
         return self.openrouter_api_key

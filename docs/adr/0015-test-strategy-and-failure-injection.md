@@ -57,5 +57,21 @@ Phase 6 must show safe behaviour when dependencies fail.
 
 ## Validation
 
-Not yet implemented. Verified by the Phase 1.2 integration-test project and
-the Phase 6 failure-injection suite.
+Implemented 2026-12-15 (Phase 6). Evidence from local runs on the
+development machine:
+
+- Failure injection: `scripts/Test-FailureInjection.ps1` passed 146 tests
+  (.NET `Category=FailureInjection` 92 with SQL Server Express, Agent Runtime
+  23, RAG 31). Each row of the Phase 6 table maps to named tests in
+  [failure-injection.md](../operations/failure-injection.md). Fault handlers
+  refuse to start outside Development and Test
+  (`Reliability/FaultInjectionTests`, Python observability tests).
+- End-to-end: `scripts/Start-E2EStack.ps1` started the five apps on test ports
+  against a disposable database, and the Playwright smoke test
+  (`frontend/opspilot-web/e2e/demo-flow.spec.ts`) passed in 15 s with the test
+  model.
+- CI: the `e2e` and `failure-injection` jobs passed on GitHub Actions on
+  2026-12-16 (PR #6, run 49721031671) on Ubuntu with a SQL Server service
+  container, so the scripts also work on Linux.
+- Not yet verified: the crash and restart tests run in-process; no test kills
+  a real OS process or stops SQL Server mid-transaction.

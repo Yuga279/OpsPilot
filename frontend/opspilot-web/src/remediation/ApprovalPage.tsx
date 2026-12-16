@@ -11,7 +11,7 @@ function blockedReason(detail: ApprovalDetailResponse, me: Me): string {
   const { approval } = detail
   if (approval.status !== 'Pending') return `This approval is ${approval.status.toLowerCase()} and can no longer be decided.`
   if (approval.requestedByUserId === me.userId) return 'You requested this action; another approver must decide.'
-  if (me.role !== 'Approver' && me.role !== 'Admin') return 'Deciding requires the Approver role.'
+  if (me.role !== 'Approver') return 'Deciding requires the Approver role.'
   return 'You cannot decide this approval.'
 }
 

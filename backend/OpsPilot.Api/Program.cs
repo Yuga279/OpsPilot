@@ -9,6 +9,7 @@ using System.Security.Claims;
 using OpsPilot.Infrastructure;
 using OpsPilot.Infrastructure.Persistence;
 using OpsPilot.Domain.Tenancy;
+using OpsPilot.Api;
 using OpsPilot.Api.Authorization;
 using OpsPilot.Api.Controllers;
 using OpsPilot.Application.Knowledge;
@@ -17,7 +18,10 @@ using OpsPilot.Infrastructure.Knowledge;
 using OpsPilot.Integrations.Rag;
 using System.Threading.RateLimiting;
 using OpenTelemetry.Resources;
+using OpenTelemetry.Metrics;
+using OpsPilot.Integrations.Faults;
 using OpenTelemetry.Trace;
+using OpsPilot.Application.Observability;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,6 +39,14 @@ builder.Services.AddOpenTelemetry()
             tracing.AddOtlpExporter(options => options.Endpoint = new Uri(telemetryEndpoint, UriKind.Absolute));
         else if (builder.Environment.IsDevelopment())
             tracing.AddConsoleExporter();
+    })
+    .WithMetrics(metrics =>
+    {
+        // Prometheus text at /metrics (ADR 0029); names and labels in docs/operations/metrics.md.
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddMeter(OpsPilotMetrics.MeterName)
+            .AddPrometheusExporter();
     });
 
 var devAuthEnabled = builder.Configuration.GetValue<bool>("DevAuth:Enabled");
@@ -60,7 +72,9 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.AddScoped<CookieAntiforgeryFilter>();
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
     options.Filters.AddService<CookieAntiforgeryFilter>());
-builder.Services.AddOpenApi();
+// Two generated documents, committed under contracts/ and checked for drift by ContractSnapshotTests (ADR 0013).
+builder.Services.AddOpenApi(ContractDocuments.Public, ContractDocuments.ConfigurePublic);
+builder.Services.AddOpenApi(ContractDocuments.Internal, ContractDocuments.ConfigureInternal);
 builder.Services.AddProblemDetails();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -155,7 +169,7 @@ authentication.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchem
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 
 // The simulation engine is pure and holds only the embedded scenario (ADR 0007).
-builder.Services.AddSingleton(new SimulationEngine(ScenarioCatalog.Default));
+builder.Services.AddSingleton(SimulationScenarios.Embedded());
 
 builder.Services.AddSingleton<IDocumentStore>(_ => DocumentStoreFactory.Create(builder.Configuration));
 
@@ -167,7 +181,12 @@ var ragOptions = new RagClientOptions
     ServiceName = "dotnet-api",
 };
 builder.Services.AddSingleton(ragOptions);
-builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
+// Fault injection (ADR 0015): allowed only in Development and Test; startup fails elsewhere.
+var apiRagFaults = HttpFaultPlan.For(key => builder.Configuration[key], "Rag");
+HttpFaultPlan.EnsureAllowed(builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test"),
+    [("Faults:Http:Rag", !apiRagFaults.IsEmpty)]);
+builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout = TimeSpan.FromSeconds(10))
+    .AddHttpMessageHandler(() => new HttpFaultHandler(apiRagFaults));
 
 var searchPermitsPerMinute = builder.Configuration.GetValue("KnowledgeSearch:PermitsPerMinute", 30);
 var uploadPermitsPerMinute = builder.Configuration.GetValue("KnowledgeUpload:PermitsPerMinute", 20);
@@ -230,10 +249,16 @@ _ = app.Services.GetRequiredService<IDocumentStore>();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.UseForwardedHeaders();
+// Browsers must not sniff a response into an executable type: every API response declares its content type.
+app.Use((context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return next(context);
+});
 app.UseExceptionHandler();
 app.UseCors();
 app.UseAuthentication();
@@ -249,6 +274,9 @@ app.MapHealthChecks("/health/ready",
                 {
                     Predicate = check => check.Tags.Contains("ready"),
                 }).AllowAnonymous();
+// Anonymous Prometheus scraping: on by default only in Development (docs/operations/metrics.md).
+if (app.Configuration.GetValue("Metrics:Enabled", app.Environment.IsDevelopment()))
+    app.MapPrometheusScrapingEndpoint().AllowAnonymous();
 app.MapControllers();
 
 app.Run();

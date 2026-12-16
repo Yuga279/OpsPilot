@@ -8,6 +8,7 @@ import { ProgressPanel } from './ProgressPanel'
 import { ProposalCard } from './ProposalCard'
 import { isActive } from './types'
 import type { EvidenceResponse, HypothesisResponse, TaskResponse } from './types'
+import type { RemediationSnapshot } from '../remediation/progress'
 import { useTaskEvents } from './useTaskEvents'
 
 const startableStatuses = ['New', 'Triaging', 'Failed', 'Investigating']
@@ -18,9 +19,11 @@ interface Props {
   me: Me
   /** Called once when a task that was active reaches a terminal state, so the page can refresh the incident. */
   onTaskFinished?: () => void
+  /** The Remediation section's latest state, for the remediation rows of the Progress panel. */
+  remediation?: RemediationSnapshot | null
 }
 
-export function InvestigationPanel({ incidentId, incidentStatus, me, onTaskFinished }: Props) {
+export function InvestigationPanel({ incidentId, incidentStatus, me, onTaskFinished, remediation = null }: Props) {
   const [taskState, setTaskState] = React.useState<{ incidentId: string, items: TaskResponse[] } | null>(null)
   const tasks = taskState?.incidentId === incidentId ? taskState.items : null
   const setTasks = React.useCallback((update: (prev: TaskResponse[] | null) => TaskResponse[] | null) => {
@@ -191,6 +194,7 @@ export function InvestigationPanel({ incidentId, incidentStatus, me, onTaskFinis
           <ProgressPanel
             task={latest}
             events={events}
+            remediation={remediation}
             streamState={state}
             canCancel={canStartRole}
             cancelling={cancelling}

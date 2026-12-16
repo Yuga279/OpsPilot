@@ -260,6 +260,7 @@ class Harness:
         model: Any = None,
         *,
         clock: Callable[[], datetime] | None = None,
+        metrics: Any = None,
         **settings: Any,
     ) -> None:
         self.backend = backend or FakeBackend()
@@ -273,6 +274,7 @@ class Harness:
             transport=self.backend.transport,
             clock=self.clock,
             retry_delays=NO_DELAYS,
+            metrics=metrics,
         )
 
     async def run(self, **overrides: Any) -> str:

@@ -7,12 +7,15 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from opentelemetry import trace
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import SecretStr
 
-from opspilot_rag.embeddings import Embedder, ProviderEmbedder
+from opspilot_rag.embeddings import Embedder, HashingEmbedder, ProviderEmbedder
 from opspilot_rag.errors import RagServiceError
+from opspilot_rag.faults import FaultTransport
+from opspilot_rag.metrics import MeteredEmbedder, MeteredVectorStore, RagMetrics
 from opspilot_rag.models import (
     DeleteVectorsRequest,
     DeleteVectorsResponse,
@@ -22,11 +25,12 @@ from opspilot_rag.models import (
     SearchRequest,
     SearchResponse,
 )
+from opspilot_rag.observability import configure_logging, install_http_middleware, secret_values
 from opspilot_rag.pinecone import PineconeIndexValidationError, validate_pinecone_index
 from opspilot_rag.service import IndexCompatibility, RagService
 from opspilot_rag.settings import Settings, get_settings
 from opspilot_rag.telemetry import instrument_fastapi
-from opspilot_rag.vector_store import PineconeVectorStore, VectorStore
+from opspilot_rag.vector_store import InMemoryVectorStore, PineconeVectorStore, VectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -52,12 +56,18 @@ def create_app(
     vector_store_factory: Callable[[Settings], VectorStore] | None = None,
     index_validator: Callable[[Settings], Awaitable[Any]] | None = None,
 ) -> FastAPI:
+    initial_settings = settings_provider()
+    configure_logging(secret_values(initial_settings))
+    metrics = RagMetrics()
     services: dict[int, tuple[Settings, RagService]] = {}
+    memory_stores: dict[int, VectorStore] = {}  # process-local, shared by every request (VECTOR_STORE=memory)
 
     def pinecone_client(configuration: Settings) -> httpx.AsyncClient:
         if pinecone_client_factory is not None:
             return pinecone_client_factory()
-        return httpx.AsyncClient(timeout=configuration.pinecone_timeout_seconds)
+        plan = configuration.fault_plan
+        transport = FaultTransport("pinecone", plan) if plan.has("pinecone") else None  # ADR 0015
+        return httpx.AsyncClient(timeout=configuration.pinecone_timeout_seconds, transport=transport)
 
     def rag_service() -> RagService:
         configuration = settings_provider()
@@ -67,20 +77,34 @@ def create_app(
 
         async def validate() -> Any:
             if index_validator is not None:
-                return await index_validator(configuration)
-            async with pinecone_client(configuration) as client:
-                return await validate_pinecone_index(configuration, client)
+                with metrics.time_vector_store("describe"):
+                    return await index_validator(configuration)
+            if configuration.vector_store == "memory":
+                return {"host": "memory"}  # nothing to validate: the store is in this process
+            with metrics.time_vector_store("describe"):
+                async with pinecone_client(configuration) as client:
+                    return await validate_pinecone_index(configuration, client)
 
         compatibility = IndexCompatibility(validate, configuration.index_validation_cache_seconds)
-        embedder = (
-            embedder_factory(configuration) if embedder_factory else ProviderEmbedder(configuration)
-        )
+        if embedder_factory is not None:
+            embedder = embedder_factory(configuration)
+        elif configuration.embedding_provider == "fake":
+            embedder = HashingEmbedder(configuration.embedding_dimension or 1, configuration.active_embedding_identity)
+        else:
+            embedder = ProviderEmbedder(configuration)
         if vector_store_factory is not None:
             store = vector_store_factory(configuration)
+        elif configuration.vector_store == "memory":
+            store = memory_stores.setdefault(0, InMemoryVectorStore())
         else:
             api_key = configuration.pinecone_api_key.get_secret_value() if configuration.pinecone_api_key else ""
             store = PineconeVectorStore(api_key, compatibility.host, lambda: pinecone_client(configuration))
-        service = RagService(configuration, embedder, store, compatibility)
+        service = RagService(
+            configuration,
+            MeteredEmbedder(embedder, metrics, configuration.embedding_provider),
+            MeteredVectorStore(store, metrics),
+            compatibility,
+        )
         services.clear()  # keep only the service for the current settings object
         services[id(configuration)] = (configuration, service)
         return service
@@ -102,7 +126,8 @@ def create_app(
         yield
 
     app = FastAPI(title="OpsPilot RAG API", version="1.0.0", lifespan=lifespan)
-    instrument_fastapi(app)
+    app.state.metrics = metrics
+    instrument_fastapi(app, initial_settings.environment)
 
     @app.middleware("http")
     async def authenticate_internal_service(request: Request, call_next):
@@ -157,11 +182,13 @@ def create_app(
 
     @app.post("/v1/index", response_model=IndexResponse, dependencies=[Depends(allowed(_INDEXER))])
     async def index_document(body: IndexRequest, request: Request) -> IndexResponse:
-        return await rag_service().index(request.headers["X-Tenant-Id"], body)
+        with metrics.time_operation("index"):
+            return await rag_service().index(request.headers["X-Tenant-Id"], body)
 
     @app.post("/v1/search", response_model=SearchResponse, dependencies=[Depends(allowed(_SEARCHERS))])
     async def search(body: SearchRequest, request: Request) -> SearchResponse:
-        return await rag_service().search(request.headers["X-Tenant-Id"], body)
+        with metrics.time_operation("search"):
+            return await rag_service().search(request.headers["X-Tenant-Id"], body)
 
     @app.post(
         "/v1/vectors/delete",
@@ -169,7 +196,8 @@ def create_app(
         dependencies=[Depends(allowed(_INDEXER))],
     )
     async def delete_vectors(body: DeleteVectorsRequest, request: Request) -> DeleteVectorsResponse:
-        return await rag_service().delete(request.headers["X-Tenant-Id"], body.vector_ids)
+        with metrics.time_operation("delete"):
+            return await rag_service().delete(request.headers["X-Tenant-Id"], body.vector_ids)
 
     @app.get(
         "/v1/embedding-identity",
@@ -208,6 +236,13 @@ def create_app(
             "idempotency_key": request.headers["Idempotency-Key"],
         }
 
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus_metrics() -> Response:
+        # Anonymous by design (docs/operations/metrics.md); never expose it to the public internet.
+        if not settings_provider().metrics_active:
+            raise HTTPException(status_code=404, detail="Not found.")
+        return Response(generate_latest(metrics.registry), media_type=CONTENT_TYPE_LATEST)
+
     @app.get("/health/live")
     def live() -> dict[str, str]:
         return {"status": "live"}
@@ -221,16 +256,26 @@ def create_app(
                 "GEMINI_API_KEY": configuration.gemini_api_key,
                 "GEMINI_EMBEDDING_MODEL": configuration.gemini_embedding_model,
             }
-        else:
+        elif configuration.embedding_provider == "openrouter":
             provider_requirements = {
                 "OPENROUTER_API_KEY": configuration.openrouter_api_key,
                 "OPENROUTER_EMBEDDING_MODEL": configuration.openrouter_embedding_model,
             }
+        else:  # fake: the offline hashing embedder needs no key
+            provider_requirements = {}
+        memory = configuration.vector_store == "memory"
+        pinecone_requirements = (
+            {}
+            if memory
+            else {
+                "PINECONE_API_KEY": configuration.pinecone_api_key,
+                "PINECONE_INDEX_NAME": configuration.pinecone_index_name,
+            }
+        )
 
         required = {
             **provider_requirements,
-            "PINECONE_API_KEY": configuration.pinecone_api_key,
-            "PINECONE_INDEX_NAME": configuration.pinecone_index_name,
+            **pinecone_requirements,
             "PINECONE_INDEX_EMBEDDING_IDENTITY": configuration.pinecone_index_embedding_identity,
             "EMBEDDING_DIMENSION": configuration.embedding_dimension,
             "EMBEDDING_CONFIG_VERSION": configuration.embedding_config_version,
@@ -256,8 +301,9 @@ def create_app(
                 },
             )
         try:
-            async with pinecone_client(configuration) as client:
-                await validate_pinecone_index(configuration, client)
+            if not memory:
+                async with pinecone_client(configuration) as client:
+                    await validate_pinecone_index(configuration, client)
         except PineconeIndexValidationError as error:
             raise HTTPException(
                 status_code=503,
@@ -269,9 +315,10 @@ def create_app(
             "embedding_model": configuration.active_embedding_model or "",
             "embedding_dimension": str(configuration.embedding_dimension),
             "embedding_identity": configuration.active_embedding_identity or "",
-            "external_connectivity": "checked",
+            "external_connectivity": "not_checked" if memory else "checked",
         }
 
+    install_http_middleware(app, metrics.http)  # last, so it is the outermost middleware
     return app
 
 

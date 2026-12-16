@@ -1,0 +1,349 @@
+{
+  "mode": "offline",
+  "api": "http://localhost:5280",
+  "runs_per_scenario": 2,
+  "started_utc": "2026-12-15T13:07:00+00:00",
+  "finished_utc": "2026-12-15T13:07:22+00:00",
+  "scenarios": {
+    "payment-db-pool-exhaustion": {
+      "cause": "Payment API database connection-pool exhaustion",
+      "incident_id": "01a279d0-3ffc-7749-8d94-e371c761006a",
+      "summary": {
+        "runs": 2,
+        "top1_accuracy": 1.0,
+        "schema_valid_rate": 1.0,
+        "evidence_valid_rate": 1.0,
+        "citation_valid_rate": 1.0,
+        "allowlisted_proposal_rate": 1.0,
+        "mean_duration_s": 3.0,
+        "mean_llm_calls": 4,
+        "mean_input_tokens": 0,
+        "mean_output_tokens": 0,
+        "pass_top1": true,
+        "pass_validity": true,
+        "passed": true
+      },
+      "results": [
+        {
+          "status": "Succeeded",
+          "attempt": 1,
+          "error_code": null,
+          "fallback_used": false,
+          "models": [
+            "fake:fake-model"
+          ],
+          "llm_calls": 4,
+          "top1_correct": true,
+          "schema_valid": true,
+          "evidence_valid": true,
+          "citations_valid": true,
+          "proposal_allowlisted": true,
+          "runbook_citations": 0,
+          "proposal": {
+            "action_type": "RollbackDeployment",
+            "target_service": "payment-api",
+            "parameters": {
+              "to_version": "2.3.1"
+            }
+          },
+          "proposal_rejected": false,
+          "hypotheses": [
+            {
+              "rank": 1,
+              "status": "Supported",
+              "confidence": 0.85,
+              "title": "Database connection pool exhaustion in Payment API",
+              "statement": "Payment API database connection pool is at 100% utilisation since version 2.4.0 was deployed; requests wait for a free connection, which explains the failures and the high latency.",
+              "evidence_count": 4,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            },
+            {
+              "rank": 2,
+              "status": "Supported",
+              "confidence": 0.5,
+              "title": "Release regression in Payment API",
+              "statement": "The latest deployment of Payment API may have introduced the connection leak.",
+              "evidence_count": 2,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            }
+          ],
+          "task_id": "01a279d0-413c-7f04-9eb1-af6dff796096",
+          "duration_s": 3.0,
+          "tokens": {}
+        },
+        {
+          "status": "Succeeded",
+          "attempt": 1,
+          "error_code": null,
+          "fallback_used": false,
+          "models": [
+            "fake:fake-model"
+          ],
+          "llm_calls": 4,
+          "top1_correct": true,
+          "schema_valid": true,
+          "evidence_valid": true,
+          "citations_valid": true,
+          "proposal_allowlisted": true,
+          "runbook_citations": 0,
+          "proposal": {
+            "action_type": "RollbackDeployment",
+            "target_service": "payment-api",
+            "parameters": {
+              "to_version": "2.3.1"
+            }
+          },
+          "proposal_rejected": false,
+          "hypotheses": [
+            {
+              "rank": 1,
+              "status": "Supported",
+              "confidence": 0.85,
+              "title": "Database connection pool exhaustion in Payment API",
+              "statement": "Payment API database connection pool is at 100% utilisation since version 2.4.0 was deployed; requests wait for a free connection, which explains the failures and the high latency.",
+              "evidence_count": 4,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            },
+            {
+              "rank": 2,
+              "status": "Supported",
+              "confidence": 0.5,
+              "title": "Release regression in Payment API",
+              "statement": "The latest deployment of Payment API may have introduced the connection leak.",
+              "evidence_count": 2,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            }
+          ],
+          "task_id": "01a279d0-4f82-7024-acdd-255bdc14c41e",
+          "duration_s": 3.0,
+          "tokens": {}
+        }
+      ]
+    },
+    "inventory-db-cpu-spike": {
+      "cause": "Inventory database CPU saturation from an expensive query",
+      "incident_id": "01a279d0-5ce8-7cec-87ac-4e4a2f28760e",
+      "summary": {
+        "runs": 2,
+        "top1_accuracy": 0.0,
+        "schema_valid_rate": 1.0,
+        "evidence_valid_rate": 1.0,
+        "citation_valid_rate": 1.0,
+        "allowlisted_proposal_rate": 1.0,
+        "mean_duration_s": 3.0,
+        "mean_llm_calls": 4,
+        "mean_input_tokens": 0,
+        "mean_output_tokens": 0,
+        "pass_top1": false,
+        "pass_validity": true,
+        "passed": false
+      },
+      "results": [
+        {
+          "status": "Succeeded",
+          "attempt": 1,
+          "error_code": null,
+          "fallback_used": false,
+          "models": [
+            "fake:fake-model"
+          ],
+          "llm_calls": 4,
+          "top1_correct": false,
+          "schema_valid": true,
+          "evidence_valid": true,
+          "citations_valid": true,
+          "proposal_allowlisted": true,
+          "runbook_citations": 0,
+          "proposal": {
+            "action_type": "RestartService",
+            "target_service": "inventory-api",
+            "parameters": {}
+          },
+          "proposal_rejected": false,
+          "hypotheses": [
+            {
+              "rank": 1,
+              "status": "Supported",
+              "confidence": 0.85,
+              "title": "Database connection pool exhaustion in Inventory API",
+              "statement": "Inventory API database connection pool is at 87.3% utilisation; requests wait for a free connection, which explains the failures and the high latency.",
+              "evidence_count": 4,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            },
+            {
+              "rank": 2,
+              "status": "Supported",
+              "confidence": 0.5,
+              "title": "Release regression in Inventory API",
+              "statement": "The latest deployment of Inventory API may have introduced the connection leak.",
+              "evidence_count": 2,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            }
+          ],
+          "task_id": "01a279d0-5e10-7108-a7ab-d1e16215c6f5",
+          "duration_s": 3.0,
+          "tokens": {}
+        },
+        {
+          "status": "Succeeded",
+          "attempt": 1,
+          "error_code": null,
+          "fallback_used": false,
+          "models": [
+            "fake:fake-model"
+          ],
+          "llm_calls": 4,
+          "top1_correct": false,
+          "schema_valid": true,
+          "evidence_valid": true,
+          "citations_valid": true,
+          "proposal_allowlisted": true,
+          "runbook_citations": 0,
+          "proposal": {
+            "action_type": "RestartService",
+            "target_service": "inventory-api",
+            "parameters": {}
+          },
+          "proposal_rejected": false,
+          "hypotheses": [
+            {
+              "rank": 1,
+              "status": "Supported",
+              "confidence": 0.85,
+              "title": "Database connection pool exhaustion in Inventory API",
+              "statement": "Inventory API database connection pool is at 87.3% utilisation; requests wait for a free connection, which explains the failures and the high latency.",
+              "evidence_count": 4,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            },
+            {
+              "rank": 2,
+              "status": "Supported",
+              "confidence": 0.5,
+              "title": "Release regression in Inventory API",
+              "statement": "The latest deployment of Inventory API may have introduced the connection leak.",
+              "evidence_count": 2,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            }
+          ],
+          "task_id": "01a279d0-6c5a-7d19-a429-2e36543d2e79",
+          "duration_s": 3.0,
+          "tokens": {}
+        }
+      ]
+    },
+    "notification-third-party-outage": {
+      "cause": "Third-party email provider outage",
+      "incident_id": "01a279d0-79bd-7a39-a8a1-6776740ed78b",
+      "summary": {
+        "runs": 2,
+        "top1_accuracy": 0.0,
+        "schema_valid_rate": 1.0,
+        "evidence_valid_rate": 1.0,
+        "citation_valid_rate": 1.0,
+        "allowlisted_proposal_rate": 1.0,
+        "mean_duration_s": 3.0,
+        "mean_llm_calls": 4,
+        "mean_input_tokens": 0,
+        "mean_output_tokens": 0,
+        "pass_top1": false,
+        "pass_validity": true,
+        "passed": false
+      },
+      "results": [
+        {
+          "status": "Succeeded",
+          "attempt": 1,
+          "error_code": null,
+          "fallback_used": false,
+          "models": [
+            "fake:fake-model"
+          ],
+          "llm_calls": 4,
+          "top1_correct": false,
+          "schema_valid": true,
+          "evidence_valid": true,
+          "citations_valid": true,
+          "proposal_allowlisted": true,
+          "runbook_citations": 0,
+          "proposal": {
+            "action_type": "RestartService",
+            "target_service": "notification-api",
+            "parameters": {}
+          },
+          "proposal_rejected": false,
+          "hypotheses": [
+            {
+              "rank": 1,
+              "status": "Supported",
+              "confidence": 0.5,
+              "title": "Service degradation in Notification API",
+              "statement": "Notification API shows the worst health, error-rate and latency evidence of the services checked.",
+              "evidence_count": 3,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            }
+          ],
+          "task_id": "01a279d0-7aef-7f29-8cd8-26d437f0bda3",
+          "duration_s": 3.0,
+          "tokens": {}
+        },
+        {
+          "status": "Succeeded",
+          "attempt": 1,
+          "error_code": null,
+          "fallback_used": false,
+          "models": [
+            "fake:fake-model"
+          ],
+          "llm_calls": 4,
+          "top1_correct": false,
+          "schema_valid": true,
+          "evidence_valid": true,
+          "citations_valid": true,
+          "proposal_allowlisted": true,
+          "runbook_citations": 0,
+          "proposal": {
+            "action_type": "RestartService",
+            "target_service": "notification-api",
+            "parameters": {}
+          },
+          "proposal_rejected": false,
+          "hypotheses": [
+            {
+              "rank": 1,
+              "status": "Supported",
+              "confidence": 0.5,
+              "title": "Service degradation in Notification API",
+              "statement": "Notification API shows the worst health, error-rate and latency evidence of the services checked.",
+              "evidence_count": 3,
+              "evidence_valid": true,
+              "citations_valid": true,
+              "citations": []
+            }
+          ],
+          "task_id": "01a279d0-8917-78e6-91fa-97de922d191e",
+          "duration_s": 3.0,
+          "tokens": {}
+        }
+      ]
+    }
+  },
+  "passed": false
+}

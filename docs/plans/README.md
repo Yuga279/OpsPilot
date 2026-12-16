@@ -113,10 +113,13 @@ all-app launcher check has passed. The Pinecone embedding identity was
 reconciled on 2026-12-10: `gemini/gemini-embedding-2/768/v1` with its own
 768D cosine index, validated live (ADR 0004 follow-up). Provider cost and
 exact quota limits remain open; Agent Runtime model rate limits are
-recorded in ADR 0005 (2026-12-15). Phase 1.1 is **complete**: its CI gate
-passed on GitHub Actions on 2026-12-10. CI on `main` has not been triggered
-since `bf663021`; the trigger fix is on `feat/phase-5-approval-remediation`.
-Phase 1.2 platform-core implementation is in progress. The decisions for Phases 1.2–6 are accepted as ADRs 0011–0030, and
+recorded in ADR 0005 (2026-12-15). Phases 1.1, 1.2, 2, 3 and 5 are
+**complete**; Phase 1.2's last item, the CI contract drift check, was closed
+on 2026-12-15. Phase 4 has one open item: the browser walkthrough of its
+acceptance gate with the real model (the Phase 6 Playwright smoke test covers
+the same UI flow, but with the test model). Phase 6 is in progress on
+`worktree-phase-6-reliability-evaluation`; its open items are listed in the
+[Phase 6 plan](./phase-6-reliability-evaluation.md). The decisions for Phases 1.2–6 are accepted as ADRs 0011–0030, and
 the Phase 2 embedding identity is recorded as the ADR 0004 follow-up.
 
 See the [Phase 1 plan](./phase-1-foundation.md) for the external validation

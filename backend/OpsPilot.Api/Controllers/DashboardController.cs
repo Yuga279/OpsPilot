@@ -48,6 +48,8 @@ public sealed class DashboardController(OpsPilotDbContext db, TimeProvider timeP
 
     [HttpGet("summary")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<DashboardSummaryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<DashboardSummaryResponse>> Summary(
         [FromQuery] int utcOffsetMinutes = 0,
         CancellationToken cancellationToken = default)

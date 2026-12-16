@@ -22,6 +22,8 @@ public sealed class AuthController(OpsPilotDbContext db, IAuditWriter audit, IWe
 
     [AllowAnonymous]
     [HttpGet("auth/sign-in")]
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public IActionResult ProductionSignIn()
     {
         if (environment.IsDevelopment())
@@ -34,6 +36,8 @@ public sealed class AuthController(OpsPilotDbContext db, IAuditWriter audit, IWe
 
     [AllowAnonymous]
     [HttpPost("dev/sign-in")]
+    [ProducesResponseType<MeResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SignIn(SignInRequest request, CancellationToken cancellationToken)
     {
         if (!environment.IsDevelopment() || !configuration.GetValue<bool>("DevAuth:Enabled"))
@@ -67,6 +71,7 @@ public sealed class AuthController(OpsPilotDbContext db, IAuditWriter audit, IWe
 
     [Authorize]
     [HttpPost("auth/sign-out")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SignOut(CancellationToken cancellationToken)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);

@@ -1,3 +1,4 @@
+import pytest
 import asyncio
 from pathlib import Path
 from typing import Any
@@ -216,6 +217,7 @@ def test_limits_are_enforced_and_long_lists_are_truncated(tmp_path: Path) -> Non
         assert response.status_code == 502 and len(model.calls) == 2
 
 
+@pytest.mark.failure_injection
 def test_model_exception_is_model_unavailable_without_retry(tmp_path: Path) -> None:
     model = ReportFakeModel(RuntimeError("secret provider detail"))
     with build(tmp_path, model) as client:
@@ -227,6 +229,7 @@ def test_model_exception_is_model_unavailable_without_retry(tmp_path: Path) -> N
     assert len(model.calls) == 1
 
 
+@pytest.mark.failure_injection
 def test_timeout_is_model_unavailable(tmp_path: Path) -> None:
     model = ReportFakeModel(delay=5)
     payload = body()

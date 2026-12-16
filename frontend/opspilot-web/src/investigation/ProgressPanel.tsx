@@ -1,4 +1,6 @@
-import { agentSteps, dotnetSteps, isActive } from './types'
+import { deriveRemediationSteps, remediationSteps } from '../remediation/progress'
+import type { RemediationSnapshot } from '../remediation/progress'
+import { agentSteps, isActive } from './types'
 import type { InvestigationEventResponse, TaskResponse } from './types'
 import type { StreamState } from './useTaskEvents'
 import { deriveStepStates, describeEvent, effectiveStatus, errorText, stepLabel } from './progress'
@@ -37,6 +39,8 @@ function goToRemediation() {
 interface Props {
   task: TaskResponse
   events: InvestigationEventResponse[]
+  /** The Remediation section's latest state; null until it has loaded. */
+  remediation?: RemediationSnapshot | null
   streamState: StreamState
   canCancel: boolean
   cancelling: boolean
@@ -44,10 +48,11 @@ interface Props {
   onCancel: () => void
 }
 
-export function ProgressPanel({ task, events, streamState, canCancel, cancelling, cancelError, onCancel }: Props) {
+export function ProgressPanel({ task, events, remediation = null, streamState, canCancel, cancelling, cancelError, onCancel }: Props) {
   const status = effectiveStatus(task, events.length)
   const active = isActive(task.status)
   const steps = deriveStepStates(events, task)
+  const later = deriveRemediationSteps(remediation, task.id)
   const fallback = task.fallbackUsed || events.some(event => event.type === 'ModelFallback')
   const statusClass = status.toLowerCase()
 
@@ -99,16 +104,19 @@ export function ProgressPanel({ task, events, streamState, canCancel, cancelling
               </li>
             )
           })}
-          {dotnetSteps.map(step => (
-            <li key={step} className="investigation-step investigation-step-later" data-step={step}>
-              <span className="investigation-step-icon" aria-hidden="true" />
-              <span className="investigation-step-name">{stepLabel(step)}</span>
-              <span className="investigation-step-state">In Remediation</span>
-            </li>
-          ))}
+          {remediationSteps.map(step => {
+            const { state, text } = later[step]
+            return (
+              <li key={step} className={`investigation-step investigation-step-${state}${state === 'pending' ? ' investigation-step-later' : ''}`} data-step={step}>
+                <span className="investigation-step-icon" aria-hidden="true" />
+                <span className="investigation-step-name">{stepLabel(step)}</span>
+                <span className="investigation-step-state">{text}</span>
+              </li>
+            )
+          })}
         </ol>
         <p className="investigation-muted investigation-stream">
-          Policy, approval, action, verification and the report happen in the Remediation section once a remediation is requested.{' '}
+          Policy, approval, action, verification and the report follow a remediation request; details are in the Remediation section.{' '}
           <button type="button" className="investigation-link-button" onClick={goToRemediation}>Go to Remediation</button>
         </p>
         {streamText[streamState] && <p className="investigation-muted investigation-stream">{streamText[streamState]}</p>}

@@ -1,0 +1,328 @@
+{
+  "id": "notification-third-party-outage",
+  "description": "The third-party email provider (mailrelay) returns 503s and times out. Notification API sends fail and its retry queue grows. No OpsPilot service was deployed recently and the database is healthy.",
+  "startedMinutesBeforeSeed": 5,
+  "rampMinutesBeforeStart": 10,
+  "logStartMinutesBeforeStart": 8,
+  "requestsPerMinute": 300,
+  "jitter": {
+    "latencyFraction": 0.03,
+    "errorFraction": 0.05,
+    "poolPoints": 1.5,
+    "waitingFraction": 0.07
+  },
+  "restartResidualProgress": 1.0,
+  "latencyRatios": {
+    "p50": 0.35,
+    "p99": 1.6
+  },
+  "services": [
+    {
+      "key": "payment-api",
+      "name": "Payment API",
+      "initialState": {
+        "deployedVersion": "2.3.1",
+        "previousVersion": "2.3.0",
+        "replicas": 3,
+        "health": "Healthy",
+        "scenarioDriver": false,
+        "lastDeployedMinutesBeforeStart": 4320
+      },
+      "drivenBy": null,
+      "baseline": {
+        "p95Ms": 180,
+        "errorPercent": 0.3,
+        "poolPercent": 35,
+        "waiting": 0
+      },
+      "incident": {
+        "p95Ms": 180,
+        "errorPercent": 0.3,
+        "poolPercent": 35,
+        "waiting": 0
+      },
+      "poolMaxConnections": 100,
+      "errorCodes": [],
+      "baselineErrorCodes": [
+        {
+          "code": "CardDeclined",
+          "share": 0.7
+        },
+        {
+          "code": "GatewayRetry",
+          "share": 0.3
+        }
+      ],
+      "healthChecks": [
+        {
+          "name": "liveness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        },
+        {
+          "name": "readiness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        },
+        {
+          "name": "database",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        }
+      ],
+      "deployments": [
+        {
+          "version": "2.3.1",
+          "minutesBeforeStart": 4320,
+          "deployedBy": "release-bot",
+          "changeSummary": "Retry policy tuning for the card gateway client"
+        }
+      ],
+      "logs": [
+        {
+          "level": "Info",
+          "messageTemplate": "PaymentAuthorized orderId={id} amount={amount} gateway=card-gateway durationMs={ms}",
+          "perMinute": 4,
+          "from": "always",
+          "scale": "constant"
+        }
+      ]
+    },
+    {
+      "key": "order-api",
+      "name": "Order API",
+      "initialState": {
+        "deployedVersion": "5.8.2",
+        "previousVersion": "5.8.1",
+        "replicas": 2,
+        "health": "Healthy",
+        "scenarioDriver": false,
+        "lastDeployedMinutesBeforeStart": 7200
+      },
+      "drivenBy": null,
+      "baseline": {
+        "p95Ms": 220,
+        "errorPercent": 0.4,
+        "poolPercent": 30,
+        "waiting": 0
+      },
+      "incident": {
+        "p95Ms": 220,
+        "errorPercent": 0.4,
+        "poolPercent": 30,
+        "waiting": 0
+      },
+      "poolMaxConnections": 80,
+      "errorCodes": [],
+      "baselineErrorCodes": [
+        {
+          "code": "OrderValidationFailed",
+          "share": 0.8
+        },
+        {
+          "code": "InventoryRetry",
+          "share": 0.2
+        }
+      ],
+      "healthChecks": [
+        {
+          "name": "liveness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        },
+        {
+          "name": "readiness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        },
+        {
+          "name": "dependencies",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        }
+      ],
+      "deployments": [
+        {
+          "version": "5.8.1",
+          "minutesBeforeStart": 30240,
+          "deployedBy": "release-bot",
+          "changeSummary": "Order validation messages"
+        },
+        {
+          "version": "5.8.2",
+          "minutesBeforeStart": 7200,
+          "deployedBy": "ci-pipeline",
+          "changeSummary": "Dependency updates"
+        }
+      ],
+      "logs": [
+        {
+          "level": "Info",
+          "messageTemplate": "OrderCreated orderId={id} items=3 durationMs={ms}",
+          "perMinute": 4,
+          "from": "always",
+          "scale": "constant"
+        }
+      ]
+    },
+    {
+      "key": "inventory-api",
+      "name": "Inventory API",
+      "initialState": {
+        "deployedVersion": "1.12.0",
+        "previousVersion": "1.11.4",
+        "replicas": 2,
+        "health": "Healthy",
+        "scenarioDriver": false,
+        "lastDeployedMinutesBeforeStart": 43200
+      },
+      "drivenBy": null,
+      "baseline": {
+        "p95Ms": 90,
+        "errorPercent": 0.1,
+        "poolPercent": 25,
+        "waiting": 0
+      },
+      "incident": {
+        "p95Ms": 90,
+        "errorPercent": 0.1,
+        "poolPercent": 25,
+        "waiting": 0
+      },
+      "poolMaxConnections": 60,
+      "errorCodes": [],
+      "baselineErrorCodes": [
+        {
+          "code": "StockReservationConflict",
+          "share": 1.0
+        }
+      ],
+      "healthChecks": [
+        {
+          "name": "liveness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        },
+        {
+          "name": "readiness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        }
+      ],
+      "deployments": [
+        {
+          "version": "1.12.0",
+          "minutesBeforeStart": 43200,
+          "deployedBy": "release-bot",
+          "changeSummary": "Cache warm-up on start"
+        }
+      ],
+      "logs": [
+        {
+          "level": "Info",
+          "messageTemplate": "StockReserved sku={id} quantity=1 durationMs={ms}",
+          "perMinute": 3,
+          "from": "always",
+          "scale": "constant"
+        }
+      ]
+    },
+    {
+      "key": "notification-api",
+      "name": "Notification API",
+      "initialState": {
+        "deployedVersion": "3.1.2",
+        "previousVersion": "3.1.1",
+        "replicas": 2,
+        "health": "Degraded",
+        "scenarioDriver": true,
+        "lastDeployedMinutesBeforeStart": 8000
+      },
+      "drivenBy": "notification-api",
+      "baseline": {
+        "p95Ms": 70,
+        "errorPercent": 0.1,
+        "poolPercent": 15,
+        "waiting": 0
+      },
+      "incident": {
+        "p95Ms": 3100,
+        "errorPercent": 34,
+        "poolPercent": 15,
+        "waiting": 0
+      },
+      "poolMaxConnections": 40,
+      "errorCodes": [
+        {
+          "code": "EmailProviderUnavailable",
+          "share": 0.65
+        },
+        {
+          "code": "EmailProviderTimeout",
+          "share": 0.35
+        }
+      ],
+      "baselineErrorCodes": [
+        {
+          "code": "SmtpTransientFailure",
+          "share": 1.0
+        }
+      ],
+      "healthChecks": [
+        {
+          "name": "liveness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        },
+        {
+          "name": "readiness",
+          "healthy": "Healthy",
+          "incident": "Healthy"
+        },
+        {
+          "name": "email-provider",
+          "healthy": "Healthy",
+          "incident": "Unhealthy"
+        }
+      ],
+      "deployments": [
+        {
+          "version": "3.1.2",
+          "minutesBeforeStart": 8000,
+          "deployedBy": "ci-pipeline",
+          "changeSummary": "Email template fixes"
+        }
+      ],
+      "logs": [
+        {
+          "level": "Info",
+          "messageTemplate": "NotificationSent id={id} channel=email durationMs={ms}",
+          "perMinute": 2,
+          "from": "always",
+          "scale": "inverseProgress"
+        },
+        {
+          "level": "Error",
+          "messageTemplate": "EmailProviderUnavailable provider=mailrelay httpStatus=503 messageId={id} body=\"upstream maintenance\"",
+          "perMinute": 4,
+          "from": "logStart",
+          "scale": "progress"
+        },
+        {
+          "level": "Error",
+          "messageTemplate": "EmailProviderTimeout provider=mailrelay messageId={id} after 3000 ms",
+          "perMinute": 2,
+          "from": "logStart",
+          "scale": "progress"
+        },
+        {
+          "level": "Warning",
+          "messageTemplate": "Notification retry queue growing depth={waiting}00 oldestAgeSeconds={ms}; provider status page reports a partial outage",
+          "perMinute": 1,
+          "from": "logStart",
+          "scale": "progress"
+        }
+      ]
+    }
+  ]
+}

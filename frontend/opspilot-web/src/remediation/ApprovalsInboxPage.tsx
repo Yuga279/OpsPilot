@@ -8,7 +8,7 @@ import { Countdown, RiskBadge } from './helpers'
 import type { ApprovalResponse } from './types'
 
 export function ApprovalsInboxPage({ me }: { me: Me }) {
-  const allowed = me.role === 'Approver' || me.role === 'Admin'
+  const allowed = me.role === 'Approver'
   const [items, setItems] = React.useState<ApprovalResponse[] | null>(null)
   const [error, setError] = React.useState('')
   const [forbidden, setForbidden] = React.useState(false)

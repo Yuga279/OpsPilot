@@ -74,10 +74,8 @@ public sealed class InternalContextHeadersAttribute : ActionFilterAttribute
             missing.Add("Idempotency-Key");
         if (missing.Count == 0)
             return;
-        context.Result = new ObjectResult(new
-        {
-            error = new { code = "missing_context", message = $"Missing or invalid headers: {string.Join(", ", missing)}." }
-        })
+        context.Result = new ObjectResult(new OpsPilot.Api.Controllers.InternalErrorBody(
+            new OpsPilot.Api.Controllers.InternalErrorDetail("missing_context", $"Missing or invalid headers: {string.Join(", ", missing)}.")))
         { StatusCode = StatusCodes.Status400BadRequest };
     }
 }

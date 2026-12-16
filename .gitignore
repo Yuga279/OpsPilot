@@ -18,3 +18,9 @@ coverage/
 .idea/
 *.user
 *.suo
+
+# Local Prometheus and Grafana data (scripts/Start-Monitoring.ps1)
+.monitoring/
+
+# End-to-end stack state and logs (scripts/Start-E2EStack.ps1)
+.e2e/

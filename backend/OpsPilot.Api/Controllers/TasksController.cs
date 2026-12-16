@@ -33,6 +33,8 @@ public sealed class TasksController(
 
     [HttpGet("{taskId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<TaskResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(Guid taskId, CancellationToken cancellationToken)
     {
         var task = await db.InvestigationTasks.AsNoTracking().SingleOrDefaultAsync(x => x.Id == taskId, cancellationToken);
@@ -41,6 +43,8 @@ public sealed class TasksController(
 
     [HttpGet("{taskId:guid}/events/list")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<EventListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ListEvents(Guid taskId, [FromQuery] int after = 0, CancellationToken cancellationToken = default)
     {
         if (!await db.InvestigationTasks.AnyAsync(x => x.Id == taskId, cancellationToken))
@@ -58,6 +62,9 @@ public sealed class TasksController(
     /// </summary>
     [HttpGet("{taskId:guid}/events")]
     [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status200OK, "text/event-stream")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Events(Guid taskId, [FromQuery] long? lastEventId, CancellationToken cancellationToken)
     {
         if (!await db.InvestigationTasks.AnyAsync(x => x.Id == taskId, cancellationToken))
@@ -168,6 +175,9 @@ public sealed class TasksController(
 
     [HttpPost("{taskId:guid}/cancel")]
     [Authorize(Policy = AuthorizationPolicies.Engineer)]
+    [ProducesResponseType<TaskResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Cancel(Guid taskId, CancellationToken cancellationToken)
     {
         if (TenantId() is not Guid tenantId || UserId() is not Guid userId)

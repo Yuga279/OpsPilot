@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
+import httpx
 from langchain_core.exceptions import OutputParserException
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
@@ -46,7 +47,8 @@ from opspilot_agent.investigation.validation import (
     validate_hypotheses_shape,
     validate_remediation_shape,
 )
-from opspilot_agent.model_provider import ModelUsage
+from opspilot_agent.metrics import AgentMetrics
+from opspilot_agent.model_provider import CURRENT_STEP, ModelUsage
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +85,9 @@ class InvestigationRun:
         clock: Clock,
         llm_node_timeout_seconds: float,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        metrics: AgentMetrics | None = None,
     ) -> None:
+        self.metrics = metrics or AgentMetrics()
         self.request = request
         self.dotnet = dotnet
         self.rag = rag
@@ -159,6 +163,7 @@ class InvestigationRun:
                 raise InvestigationFailed("model_unavailable", "The model node timed out.")
             calls += 1
             messages = build_messages(self.prompts, prompt, sections, correction=correction)
+            CURRENT_STEP.set(step)  # the metric label; copied into the wait_for task below
             try:
                 raw, usage = await asyncio.wait_for(self._invoke(schema, messages), remaining)
             except TimeoutError as error:
@@ -285,10 +290,13 @@ class InvestigationRun:
                         self.dotnet.get_evidence(service, operation, window, self.evidence_timeout),
                         self.evidence_timeout + 1,
                     )
+                    self.metrics.count_tool("evidence", "succeeded")
                     return service, operation, data
                 except TaskInactive as error:
+                    self.metrics.count_tool("evidence", "task_inactive")
                     return service, operation, error
                 except Exception as error:
+                    self.metrics.count_tool("evidence", _tool_outcome(error))
                     logger.warning("Evidence %s/%s failed: %s", service, operation, type(error).__name__)
                     return service, operation, f"{type(error).__name__}"
 
@@ -360,8 +368,10 @@ class InvestigationRun:
                     RAG_QUERY_BUDGET_SECONDS,
                 )
             except TaskInactive:
+                self.metrics.count_tool("knowledge_search", "task_inactive")
                 raise
             except Exception as error:
+                self.metrics.count_tool("knowledge_search", _tool_outcome(error))
                 failures += 1
                 logger.warning("Knowledge search failed: %s", type(error).__name__)
                 results = []
@@ -371,6 +381,7 @@ class InvestigationRun:
                     {"query_index": index, "queries_total": len(queries), "result_count": 0, "failed": True},
                 )
                 continue
+            self.metrics.count_tool("knowledge_search", "succeeded")
             for result in results:
                 chunk_id = result.get("chunk_id")
                 if isinstance(chunk_id, str) and chunk_id not in chunks:
@@ -570,6 +581,17 @@ def _usage(state: GraphState, step: str, usage: ModelUsage) -> list[dict[str, An
 
 def _provider_payload(usage: ModelUsage) -> dict[str, Any]:
     return {"provider": usage.provider, "model": usage.model}
+
+
+def _tool_outcome(error: Exception) -> str:
+    """A bounded outcome code for a failed evidence or knowledge call."""
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+        return "timeout"
+    if isinstance(error, CallbackUnavailable):
+        return "unavailable"
+    if isinstance(error, CallbackRejected):
+        return "rejected"
+    return "failed"
 
 
 def _clip(text: str, limit: int) -> str:

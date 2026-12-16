@@ -95,6 +95,7 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
     public static readonly Guid ApproverA = Guid.Parse("10000000-0000-0000-0000-000000000003");
     public static readonly Guid ApproverA2 = Guid.Parse("10000000-0000-0000-0000-000000000006");
     public static readonly Guid EngineerB = Guid.Parse("20000000-0000-0000-0000-000000000001");
+    public static readonly Guid ApproverB = Guid.Parse("20000000-0000-0000-0000-000000000003");
     public static readonly Guid AdminB = Guid.Parse("20000000-0000-0000-0000-000000000004");
     public static readonly string[] ServiceKeys = ["payment-api", "order-api", "inventory-api", "notification-api"];
 
@@ -107,11 +108,16 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
     public int StartPermitsPerMinute { get; init; } = 100;
     public int MaxStreamsPerUser { get; init; } = 5;
     public ConcurrencyFault Fault { get; } = new();
+    /// <summary>Extra configuration applied after the defaults (Phase 6 metrics, faults and environment tests).</summary>
+    public Dictionary<string, string?> ExtraSettings { get; init; } = [];
+    public string Environment { get; init; } = "Development";
+    /// <summary>When set, the API runs against this real PostgreSQL database instead of the in-memory provider.</summary>
+    public string? DatabaseConnectionString { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
-        builder.UseSetting("ConnectionStrings:Default", "Server=unused.invalid;Database=unused");
+        builder.UseEnvironment(Environment);
+        builder.UseSetting("ConnectionStrings:Default", DatabaseConnectionString ?? "Server=unused.invalid;Database=unused");
         builder.UseSetting("Frontend:Origin", "http://localhost:5173");
         builder.UseSetting("DevAuth:Enabled", "true");
         builder.UseSetting("InvestigationStart:PermitsPerMinute", StartPermitsPerMinute.ToString());
@@ -121,23 +127,32 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
         builder.UseSetting("Investigations:MaxStreamsPerUser", MaxStreamsPerUser.ToString());
         if (InternalToken is not null)
             builder.UseSetting("ServiceTokens:AgentRuntimeToApi", InternalToken);
+        foreach (var (key, value) in ExtraSettings)
+            builder.UseSetting(key, value);
         builder.ConfigureTestServices(services =>
         {
-            var options = new DbContextOptionsBuilder<OpsPilotDbContext>().UseInMemoryDatabase(_databaseName).AddInterceptors(Fault).Options;
-            services.RemoveAll<DbContextOptions<OpsPilotDbContext>>();
-            services.AddScoped(_ => options);
+            if (DatabaseConnectionString is null)
+            {
+                var options = new DbContextOptionsBuilder<OpsPilotDbContext>().UseInMemoryDatabase(_databaseName).AddInterceptors(Fault).Options;
+                services.RemoveAll<DbContextOptions<OpsPilotDbContext>>();
+                services.AddScoped(_ => options);
+            }
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
         });
     }
 
     public OpsPilotDbContext NewContext(Guid? tenantId = null) =>
-        new(new DbContextOptionsBuilder<OpsPilotDbContext>().UseInMemoryDatabase(_databaseName).Options, tenantId, Clock);
+        new(DatabaseConnectionString is null
+            ? new DbContextOptionsBuilder<OpsPilotDbContext>().UseInMemoryDatabase(_databaseName).Options
+            : new DbContextOptionsBuilder<OpsPilotDbContext>().UseOpsPilotDatabase(DatabaseConnectionString).Options, tenantId, Clock);
 
     public async Task SeedAsync()
     {
         await using var db = NewContext();
         db.Tenants.AddRange(new Tenant { Id = TenantA, Name = "A" }, new Tenant { Id = TenantB, Name = "B" });
+        // Some tenant foreign keys exist only in SQL, not in the EF model, so tenants must be saved first on PostgreSQL.
+        await db.SaveChangesAsync();
         db.Users.AddRange(
             NewUser(ViewerA, TenantA, Role.Viewer),
             NewUser(EngineerA, TenantA, Role.Engineer),
@@ -145,7 +160,8 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
             NewUser(ApproverA, TenantA, Role.Approver),
             NewUser(ApproverA2, TenantA, Role.Approver),
             NewUser(EngineerB, TenantB, Role.Engineer),
-            NewUser(AdminB, TenantB, Role.Admin));
+            NewUser(AdminB, TenantB, Role.Admin),
+            NewUser(ApproverB, TenantB, Role.Approver));
         foreach (var tenant in new[] { TenantA, TenantB })
         {
             foreach (var key in ServiceKeys)

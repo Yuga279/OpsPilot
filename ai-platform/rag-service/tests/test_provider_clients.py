@@ -95,6 +95,7 @@ def test_delete_sends_exact_ids_in_batches_of_1000() -> None:
     assert requests[0].url.path == f"/namespaces/{NAMESPACE}/documents/delete"
 
 
+@pytest.mark.failure_injection
 @pytest.mark.parametrize(
     ("status", "code", "retryable"),
     [(429, "vector_store_unavailable", True), (503, "vector_store_unavailable", True), (400, "vector_store_rejected", False)],
@@ -145,6 +146,7 @@ def test_document_embeddings_are_batched_with_the_document_task_type() -> None:
     assert requests[0]["requests"][0]["outputDimensionality"] == 2
 
 
+@pytest.mark.failure_injection
 @pytest.mark.parametrize(
     ("status", "code", "retryable"),
     [(429, "provider_rate_limited", True), (500, "provider_unavailable", True), (403, "provider_rejected", False)],

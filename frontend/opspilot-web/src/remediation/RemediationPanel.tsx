@@ -4,11 +4,13 @@ import type { Me } from '../api/types'
 import { formatDateTime, humanize } from '../format'
 import { usePolling } from '../knowledge/usePolling'
 import { ActionPanel } from './ActionPanel'
-import { getRemediation } from './api'
+import { getRemediation, getReport, RemediationApiError } from './api'
 import { actionNames, useNow } from './format'
 import { Countdown, Fingerprint, RiskBadge, StatusBadge } from './helpers'
+import { reportPending } from './progress'
+import type { RemediationSnapshot } from './progress'
 import { RequestRemediation } from './RequestRemediation'
-import type { RemediationOverviewResponse } from './types'
+import type { RemediationOverviewResponse, ReportResponse } from './types'
 
 const requestableStatuses = ['Triaging', 'Investigating', 'AwaitingApproval']
 const busyStatuses = ['Remediating', 'Verifying']
@@ -20,24 +22,44 @@ interface Props {
   me: Me
   /** Called when the remediation view reports a different incident status, so the page can refresh the incident. */
   onIncidentChanged?: () => void
+  /** Receives every refresh, so the investigation's Progress panel can show the same remediation state. */
+  onSnapshot?: (snapshot: RemediationSnapshot) => void
 }
 
-export function RemediationPanel({ incidentId, incidentStatus, me, onIncidentChanged }: Props) {
+/** The latest report, or null when none exists yet (the API answers 404 until the worker starts writing it). */
+async function findReport(incidentId: string): Promise<ReportResponse | null> {
+  try {
+    return await getReport(incidentId)
+  } catch (error) {
+    if (error instanceof RemediationApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+export function RemediationPanel({ incidentId, incidentStatus, me, onIncidentChanged, onSnapshot }: Props) {
   const [state, setState] = React.useState<{ incidentId: string, value: RemediationOverviewResponse } | null>(null)
   const [loadError, setLoadError] = React.useState('')
+  const [report, setReport] = React.useState<{ incidentId: string, value: ReportResponse | null } | null>(null)
   const overview = state?.incidentId === incidentId ? state.value : null
   const lastStatus = React.useRef<string | null>(null)
   const changedRef = React.useRef(onIncidentChanged)
-  React.useEffect(() => { changedRef.current = onIncidentChanged })
+  const snapshotRef = React.useRef(onSnapshot)
+  React.useEffect(() => { changedRef.current = onIncidentChanged; snapshotRef.current = onSnapshot })
 
   const load = React.useCallback(() => getRemediation(incidentId)
-    .then(value => {
+    .then(async value => {
+      // The report is looked up only once recovery has been verified; before that it cannot exist.
+      const verified = value.items[0]?.action?.verification != null
+      const latestReport = verified ? await findReport(incidentId).catch(() => undefined) : undefined
       setState({ incidentId, value })
+      if (latestReport !== undefined) setReport({ incidentId, value: latestReport })
       setLoadError('')
+      snapshotRef.current?.({ overview: value, report: verified ? latestReport : undefined })
       if (lastStatus.current !== null && lastStatus.current !== value.incidentStatus) changedRef.current?.()
       lastStatus.current = value.incidentStatus
     })
     .catch(() => setLoadError('Unable to load remediation.')), [incidentId])
+  const currentReport = report?.incidentId === incidentId ? report.value : undefined
 
   React.useEffect(() => {
     lastStatus.current = null
@@ -47,6 +69,7 @@ export function RemediationPanel({ incidentId, incidentStatus, me, onIncidentCha
   const polling = overview !== null && (
     busyStatuses.includes(overview.incidentStatus)
     || overview.items.some(item => item.approval?.status === 'Pending' || (item.action !== null && busyActions.includes(item.action.status)))
+    || reportPending({ overview, report: currentReport })
   )
   usePolling(polling, () => void load(), 2000)
   const now = useNow(overview?.items.some(item => item.approval?.status === 'Pending') ?? false)

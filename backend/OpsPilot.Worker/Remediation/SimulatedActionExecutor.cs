@@ -60,7 +60,7 @@ public sealed class SimulatedActionFailedException(string message) : Exception(m
 /// </summary>
 public sealed class SimulatedActionExecutor(
     ITenantDbContextFactory contextFactory,
-    SimulationEngine engine,
+    SimulationScenarios scenarios,
     RemediationFaults faults,
     TimeProvider timeProvider)
 {
@@ -112,7 +112,7 @@ public sealed class SimulatedActionExecutor(
         SimulatedActionOutcome outcome;
         try
         {
-            outcome = SimulatedActionEffects.Apply(engine.Scenario, actionType, serviceKey, parameters, states, timeProvider.GetUtcNow());
+            outcome = SimulatedActionEffects.Apply(scenarios.For(states.Values).Scenario, actionType, serviceKey, parameters, states, timeProvider.GetUtcNow());
         }
         catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException or InvalidCastException)
         {
@@ -151,7 +151,8 @@ public sealed class SimulatedActionExecutor(
         JsonSerializer.Deserialize<SimulatedActionOutcome>(json, InvestigationMapper.WebJson)
         ?? throw new InvalidOperationException("The recorded outcome is unreadable.");
 
-    public MetricSnapshot Healthy(string serviceKey) => RecoveryMetrics.Healthy(engine.Scenario, serviceKey);
+    // Every scenario uses the same healthy baselines per service, so the default scenario answers for all tenants.
+    public MetricSnapshot Healthy(string serviceKey) => RecoveryMetrics.Healthy(scenarios.Default.Scenario, serviceKey);
 
     /// <summary>Verification metrics for the target, or null when they could not be collected.</summary>
     public async Task<(MetricSnapshot Snapshot, IReadOnlyDictionary<string, object> Raw)?> CollectMetricsAsync(
@@ -161,6 +162,7 @@ public sealed class SimulatedActionExecutor(
             return null;
         await using var db = contextFactory.Create(tenantId);
         var states = await db.ServiceStates.AsNoTracking().ToDictionaryAsync(x => x.ServiceKey, StringComparer.Ordinal, cancellationToken);
+        var engine = scenarios.For(states.Values);
         if (!states.ContainsKey(serviceKey) || engine.Scenario.Find(serviceKey) is null)
             return null;
         try

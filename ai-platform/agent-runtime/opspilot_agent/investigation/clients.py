@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from opentelemetry import propagate
 
 from opspilot_agent.investigation.errors import CallbackRejected, CallbackUnavailable, TaskInactive
 
@@ -76,9 +77,12 @@ class _ServiceClient:
             "X-Tenant-Id": self._context.tenant_id,
             "X-Correlation-Id": self._context.correlation_id,
             "X-Request-Id": str(uuid.uuid4()),
-            "traceparent": self._context.traceparent,
+            "traceparent": self._context.traceparent,  # the inbound value, only when no span is active
             "Idempotency-Key": idempotency_key,
         }
+        # The current span's context makes the callee a child of this service's span in the same
+        # trace; the verbatim inbound header would skip this service in the trace tree.
+        propagate.inject(headers)
         if extra:
             headers.update(extra)
         return headers

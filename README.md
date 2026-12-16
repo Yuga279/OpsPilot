@@ -208,10 +208,31 @@ OpenRouter failures; its selected Gemini model's availability, limits, and
 cost remain unverified. RAG embedding provider/model selection, dimensions,
 cost, and Pinecone compatibility also remain unverified.
 
+## Testing and verification
+
+| What | Command | Notes |
+|---|---|---|
+| .NET build and tests | `dotnet test backend/OpsPilot.sln -c Release` | PostgreSQL tests run only when `OPSPILOT_TEST_DB_CONNECTION` is set. |
+| Python tests | from `ai-platform/`: `uv run --package opspilot-rag-service pytest rag-service/tests` and the same for `opspilot-agent-runtime` | Fake providers; no keys needed. |
+| Frontend | from `frontend/opspilot-web`: `npm test`, `npm run lint`, `npm run build` | |
+| End-to-end smoke test | `.\scripts\Start-E2EStack.ps1`, then `npm run e2e` in `frontend/opspilot-web`, then `.\scripts\Stop-E2EStack.ps1` | Starts all five apps on test ports with the test model against a disposable database (ADR 0015). |
+| Failure injection | `.\scripts\Test-FailureInjection.ps1` | Runs the tagged .NET and Python failure tests; see [failure-injection.md](docs/operations/failure-injection.md). |
+| Contract drift | part of the .NET tests; set `OPSPILOT_UPDATE_CONTRACTS=1` to regenerate | See [contracts/README.md](contracts/README.md). |
+| Evaluation | see [ai-platform/evaluation/README.md](ai-platform/evaluation/README.md) | Live runs spend provider quota and are never run in CI. |
+| Monitoring | `.\scripts\Start-Monitoring.ps1` | Needs Prometheus and Grafana binaries; see [infrastructure/README.md](infrastructure/README.md). |
+
+The [demo script](docs/operations/demo-script.md) walks through the
+end-to-end scenario. [Known limitations](docs/operations/known-limitations.md)
+lists what the MVP does not do and the gaps before production.
+
 ## Status
 
-Phase 2 (RAG MVP: document upload, indexing, deletion, cited search) is built
-and tested with fake providers; its live provider validation and evaluation
-are still open. See [the Phase 2 plan](docs/plans/phase-2-rag-mvp.md) and
-[the knowledge contract](docs/api-contracts/knowledge-rag-v1.md). Agent
-execution is later-phase work. Production hosting is undecided.
+Platform core, RAG, incident management, investigation, and approval-gated
+remediation with recovery verification are built (Phases 1 to 5). Two items
+remain open from earlier phases: validating provider costs and limits
+(Phase 1) and the real-model browser walkthrough (Phase 4).
+Phase 6 (reliability and evaluation) is in progress. Its open items are
+tracked in [the Phase 6 plan](docs/plans/phase-6-reliability-evaluation.md).
+Everything runs against a simulated system. Production hosting is decided in
+[ADR 0031](docs/adr/0031-production-hosting-and-data-plane.md) and is not yet
+provisioned.

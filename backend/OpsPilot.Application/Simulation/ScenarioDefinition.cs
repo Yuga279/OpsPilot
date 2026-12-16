@@ -135,10 +135,21 @@ public sealed class LogTemplate
 public static class ScenarioCatalog
 {
     public const string PaymentDbPoolExhaustion = "payment-db-pool-exhaustion";
+    public const string InventoryDbCpuSpike = "inventory-db-cpu-spike";
+    public const string NotificationThirdPartyOutage = "notification-third-party-outage";
 
-    private static readonly Lazy<ScenarioDefinition> PaymentScenario = new(() => LoadEmbedded(PaymentDbPoolExhaustion + ".json"));
+    /// <summary>Every embedded scenario, in a stable order; the first is the default demo scenario.</summary>
+    public static readonly IReadOnlyList<string> Ids = [PaymentDbPoolExhaustion, InventoryDbCpuSpike, NotificationThirdPartyOutage];
 
-    public static ScenarioDefinition Default => PaymentScenario.Value;
+    private static readonly Lazy<IReadOnlyDictionary<string, ScenarioDefinition>> Scenarios = new(() =>
+        Ids.ToDictionary(id => id, id => LoadEmbedded(id + ".json"), StringComparer.Ordinal));
+
+    public static ScenarioDefinition Default => Scenarios.Value[PaymentDbPoolExhaustion];
+
+    public static IReadOnlyCollection<ScenarioDefinition> All => Ids.Select(id => Scenarios.Value[id]).ToList();
+
+    public static ScenarioDefinition? Find(string? id) =>
+        id is not null && Scenarios.Value.TryGetValue(id, out var scenario) ? scenario : null;
 
     public static ScenarioDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ScenarioDefinition>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))
@@ -149,6 +160,9 @@ public static class ScenarioCatalog
         using var stream = typeof(ScenarioCatalog).Assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"The embedded scenario '{resourceName}' was not found.");
         using var reader = new StreamReader(stream);
-        return Parse(reader.ReadToEnd());
+        var scenario = Parse(reader.ReadToEnd());
+        if (!string.Equals(scenario.Id, Path.GetFileNameWithoutExtension(resourceName), StringComparison.Ordinal))
+            throw new InvalidOperationException($"The scenario in '{resourceName}' has id '{scenario.Id}'.");
+        return scenario;
     }
 }
