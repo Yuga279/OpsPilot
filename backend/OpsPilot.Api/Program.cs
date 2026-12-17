@@ -240,7 +240,10 @@ builder.Services.AddCors(options => options
                 .WithOrigins(frontendOrigin)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
-                .AllowCredentials()));
+                .AllowCredentials()
+                // The frontend is on another origin, so the browser hides ETag unless it is exposed; without it the
+                // incident page sends no If-Match and every PATCH gets 428.
+                .WithExposedHeaders("ETag")));
 
 var app = builder.Build();
 

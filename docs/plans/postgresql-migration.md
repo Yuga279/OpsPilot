@@ -199,7 +199,19 @@ the simulated rollback, and see recovery verified and the report generated.
       container.
 - [ ] Render Blueprint provisions the database and wires the API and worker;
       staging deploys and migrates through `preDeployCommand`.
-- [ ] Browser walkthroughs match the SQL Server baseline.
+- [ ] Browser walkthroughs match the SQL Server baseline. **Local half done
+      2026-12-17; staging still to do.** On the E2E stack (test model, fresh
+      PostgreSQL 17 database), a scripted Chromium walkthrough with a
+      screenshot per step passed every gate step: create an incident, assign it
+      (through the API: there is no assign control in the UI), move it to
+      Triaging, a stale update from a second tab rejected with the reload
+      banner; upload the payment runbook (Indexed, 10 chunks) and find it in
+      search; investigate the seeded incident to hypothesis #1 citing two
+      runbook passages; approve the rollback, recovery `Recovered`, incident
+      Resolved and the report generated with facts. It found one defect, not
+      specific to PostgreSQL: the CORS policy did not expose `ETag`, so every
+      status change from the incident page failed with 428. Fixed in
+      `Program.cs` with `CorsTests`.
 - [ ] Provider neutrality shown: the same build connects to a second provider
       (for example a Neon free database) with only a connection-string change;
       migrations apply and the API and worker report ready.
