@@ -45,6 +45,7 @@ Numbering starts at 0004; ADRs 0001–0003 were never written.
 | [0031](./0031-production-hosting-and-data-plane.md) | Production hosting, data plane, and security boundary | Accepted; database path superseded by 0032 | Production deployment |
 | [0032](./0032-postgresql-data-plane.md) | Move the relational database from SQL Server to PostgreSQL, provider-neutral with Render by default | Accepted; implemented (acceptance gate in progress) | PostgreSQL migration |
 | [0033](./0033-docker-monitoring-stack.md) | Run the local monitoring stack (Prometheus and Grafana) in Docker | Accepted; verified | 6 |
+| [0034](./0034-local-logs-and-traces.md) | Store local logs and traces with Loki, Tempo and Alloy (OTLP from every service) | Accepted; verified | 6 |
 
 "Phase plans" names the plans whose decision tables link to the ADR.
 
@@ -61,7 +62,8 @@ These were settled before ADR numbering began and have no ADR file:
   MVP without a new decision.
 - Local development is Windows-hosted without Docker; the five applications
   still run on the host, and only the monitoring stack runs in Docker
-  ([ADR 0033](./0033-docker-monitoring-stack.md)). Production hosting was
+  ([ADR 0033](./0033-docker-monitoring-stack.md), with logs and traces in
+  [ADR 0034](./0034-local-logs-and-traces.md)). Production hosting was
   originally undecided and is now recorded in
   [ADR 0031](./0031-production-hosting-and-data-plane.md).
 

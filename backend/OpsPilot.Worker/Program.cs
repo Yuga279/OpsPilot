@@ -15,6 +15,7 @@ using OpsPilot.Worker.Investigations;
 using OpsPilot.Worker.Knowledge;
 using OpsPilot.Worker.Remediation;
 using OpenTelemetry.Resources;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpsPilot.Integrations.Faults;
 using OpenTelemetry.Trace;
@@ -22,7 +23,7 @@ using OpsPilot.Application.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
 var telemetryEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
-builder.Services.AddOpenTelemetry()
+var telemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("opspilot-worker"))
     .WithTracing(tracing =>
     {
@@ -43,6 +44,17 @@ builder.Services.AddOpenTelemetry()
             .AddMeter(OpsPilotMetrics.MeterName)
             .AddPrometheusExporter();
     });
+// Logs go to the same OTLP collector as traces (ADR 0034: Alloy, then Loki); the console logger stays.
+if (!string.IsNullOrWhiteSpace(telemetryEndpoint))
+{
+    telemetry.WithLogging(
+        logging => logging.AddOtlpExporter(options => options.Endpoint = new Uri(telemetryEndpoint, UriKind.Absolute)),
+        options =>
+        {
+            options.IncludeFormattedMessage = true;
+            options.IncludeScopes = true;
+        });
+}
 
 // Fault injection (ADR 0015): configured faults are allowed only in Development and Test; startup fails elsewhere.
 var faultsAllowed = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test");

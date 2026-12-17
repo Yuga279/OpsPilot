@@ -1,0 +1,18 @@
+# Loki in Docker (ADR 0034). A log line's trace_id (OTLP structured metadata) links to the trace in Tempo.
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    uid: opspilot-loki
+    type: loki
+    access: proxy
+    url: http://opspilot-loki:3100
+    editable: false
+    jsonData:
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: opspilot-tempo
+          url: "$${__value.raw}"
+          urlDisplayLabel: View trace

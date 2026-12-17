@@ -53,6 +53,10 @@ plan](../plans/production-deployment.md) holds the sequenced work. The
   end-to-end stack (other ports) needs a temporary scrape configuration.
 - The Python services default to `ENVIRONMENT=production`, so `/metrics` is
   off unless `ENVIRONMENT` or `METRICS_ENABLED` is set.
+- Logs and traces reach Loki and Tempo (ADR 0034) only when each service's
+  `.env` sets `OTEL_EXPORTER_OTLP_ENDPOINT`. Logs written in the last moments
+  before a process is killed (not stopped) can be lost, because they are sent
+  in batches.
 
 ## Gaps before production
 

@@ -71,7 +71,7 @@ def create_app(
     app = FastAPI(title="OpsPilot Agent Runtime", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
     app.state.metrics = metrics
-    instrument_fastapi(app, initial_settings.environment)
+    instrument_fastapi(app, initial_settings.environment, initial_settings.otel_exporter_otlp_endpoint)
 
     @app.middleware("http")
     async def authenticate_internal_service(request: Request, call_next):

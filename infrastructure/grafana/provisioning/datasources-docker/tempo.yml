@@ -1,0 +1,22 @@
+# Tempo in Docker (ADR 0034). A span links to its service's log lines in Loki for the same trace.
+apiVersion: 1
+
+datasources:
+  - name: Tempo
+    uid: opspilot-tempo
+    type: tempo
+    access: proxy
+    url: http://opspilot-tempo:3200
+    editable: false
+    jsonData:
+      nodeGraph:
+        enabled: true
+      tracesToLogsV2:
+        datasourceUid: opspilot-loki
+        spanStartTimeShift: -5m
+        spanEndTimeShift: 5m
+        filterByTraceID: true
+        filterBySpanID: false
+        tags:
+          - key: service.name
+            value: service_name

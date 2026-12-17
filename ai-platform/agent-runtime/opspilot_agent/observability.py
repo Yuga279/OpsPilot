@@ -1,4 +1,4 @@
-"""JSON logging with secret redaction, and the HTTP request-duration middleware.
+"""JSON logging with secret redaction, OTLP log export, and the HTTP request-duration middleware.
 
 Redaction happens when the log record is created (a record factory), so every
 handler sees the masked text, including exception tracebacks. The masked values
@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.routing import APIRoute
 from opentelemetry import trace
+from opentelemetry.logs import Logger, SeverityNumber
 from prometheus_client import Histogram
 from pydantic import SecretStr
 from starlette.routing import Match
@@ -107,6 +108,58 @@ class JsonFormatter(logging.Formatter):
         if record.exc_text:
             payload["exception"] = redact(record.exc_text)
         return json.dumps(payload, ensure_ascii=False)
+
+
+_SEVERITIES = (
+    (logging.CRITICAL, SeverityNumber.FATAL),
+    (logging.ERROR, SeverityNumber.ERROR),
+    (logging.WARNING, SeverityNumber.WARN),
+    (logging.INFO, SeverityNumber.INFO),
+)
+
+
+def _severity(levelno: int) -> SeverityNumber:
+    for threshold, number in _SEVERITIES:
+        if levelno >= threshold:
+            return number
+    return SeverityNumber.DEBUG
+
+
+class OtlpLogHandler(logging.Handler):
+    """Hands each record to an OpenTelemetry logger, for export over OTLP (ADR 0034).
+
+    Sends the same redacted text the JSON lines carry: the record factory has already masked the message, and the
+    traceback goes as redacted text rather than the exception object, which the SDK would format unredacted. The
+    current span links the record to its trace.
+    """
+
+    def __init__(self, otel_logger: Logger) -> None:
+        super().__init__()
+        self._otel_logger = otel_logger
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.name.startswith("opentelemetry"):
+            return  # the exporter's own failures would otherwise feed back into it
+        try:
+            attributes: dict[str, str] = {"logger": record.name}
+            correlation_id = correlation_id_var.get()
+            if correlation_id:
+                attributes["correlation_id"] = correlation_id
+            if record.exc_info and record.exc_info[0] is not None:
+                attributes["exception.type"] = record.exc_info[0].__name__
+                if not record.exc_text:
+                    record.exc_text = redact("".join(traceback.format_exception(*record.exc_info)).rstrip())
+            if record.exc_text:
+                attributes["exception.stacktrace"] = redact(record.exc_text)
+            self._otel_logger.emit(
+                timestamp=int(record.created * 1_000_000_000),
+                severity_number=_severity(record.levelno),
+                severity_text=record.levelname,
+                body=redact(record.getMessage()),
+                attributes=attributes,
+            )
+        except Exception:
+            self.handleError(record)
 
 
 class _StdoutHandler(logging.StreamHandler):

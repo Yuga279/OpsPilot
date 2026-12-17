@@ -18,6 +18,7 @@ using OpsPilot.Infrastructure.Knowledge;
 using OpsPilot.Integrations.Rag;
 using System.Threading.RateLimiting;
 using OpenTelemetry.Resources;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpsPilot.Integrations.Faults;
 using OpenTelemetry.Trace;
@@ -27,7 +28,7 @@ using System.Text.Json.Serialization;
 var builder = WebApplication.CreateBuilder(args);
 
 var telemetryEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
-builder.Services.AddOpenTelemetry()
+var telemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("opspilot-api"))
     .WithTracing(tracing =>
     {
@@ -48,6 +49,17 @@ builder.Services.AddOpenTelemetry()
             .AddMeter(OpsPilotMetrics.MeterName)
             .AddPrometheusExporter();
     });
+// Logs go to the same OTLP collector as traces (ADR 0034: Alloy, then Loki); the console logger stays.
+if (!string.IsNullOrWhiteSpace(telemetryEndpoint))
+{
+    telemetry.WithLogging(
+        logging => logging.AddOtlpExporter(options => options.Endpoint = new Uri(telemetryEndpoint, UriKind.Absolute)),
+        options =>
+        {
+            options.IncludeFormattedMessage = true;
+            options.IncludeScopes = true;
+        });
+}
 
 var devAuthEnabled = builder.Configuration.GetValue<bool>("DevAuth:Enabled");
 if (devAuthEnabled && !builder.Environment.IsDevelopment())
