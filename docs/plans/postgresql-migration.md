@@ -193,7 +193,10 @@ the simulated rollback, and see recovery verified and the report generated.
       seeded database with the documented steps. (Checked on PostgreSQL 17.12:
       empty server, then `Initialize-LocalDatabase.ps1` and
       `Seed-DevelopmentData.ps1`, each run twice.)
-- [ ] CI green with the `postgres` service container.
+- [x] CI green with the `postgres` service container. All nine jobs passed on
+      PR #5 at `6769ee1b` (2026-12-17, run 50054732003); `outbox-integration`,
+      `failure-injection` and `e2e` ran against a `postgres:17` service
+      container.
 - [ ] Render Blueprint provisions the database and wires the API and worker;
       staging deploys and migrates through `preDeployCommand`.
 - [ ] Browser walkthroughs match the SQL Server baseline.
