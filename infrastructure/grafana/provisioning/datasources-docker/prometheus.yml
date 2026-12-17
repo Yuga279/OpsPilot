@@ -1,0 +1,12 @@
+# Docker variant of ../datasources/prometheus.yml: Grafana reaches the Prometheus
+# container by name on the opspilot-monitoring network. Keep the uid in step.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: opspilot-prometheus
+    type: prometheus
+    access: proxy
+    url: http://opspilot-prometheus:9090
+    isDefault: true
+    editable: false

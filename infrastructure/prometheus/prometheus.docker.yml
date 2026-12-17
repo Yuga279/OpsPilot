@@ -1,0 +1,19 @@
+# Docker variant of prometheus.yml: the same jobs, reached from inside a container
+# through host.docker.internal instead of localhost. Keep in step with prometheus.yml.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: opspilot-api
+    static_configs:
+      - targets: ["host.docker.internal:5270"]
+  - job_name: opspilot-worker
+    static_configs:
+      - targets: ["host.docker.internal:5101"]
+  - job_name: opspilot-rag
+    static_configs:
+      - targets: ["host.docker.internal:8001"]
+  - job_name: opspilot-agent
+    static_configs:
+      - targets: ["host.docker.internal:8002"]

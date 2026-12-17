@@ -23,7 +23,7 @@ test model.
 2. `.\scripts\Verify-Foundation.ps1` reports every app live and the API and
    worker ready.
 3. Optional: start Prometheus and Grafana with
-   `.\scripts\Start-Monitoring.ps1` (see
+   `docker compose -f infrastructure/docker-compose.monitoring.yml up -d` (see
    [infrastructure/README.md](../../infrastructure/README.md)) and open the
    **OpsPilot overview** dashboard.
 4. Optional: rehearse with no provider keys. Run the stack with the test model

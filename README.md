@@ -219,7 +219,7 @@ cost, and Pinecone compatibility also remain unverified.
 | Failure injection | `.\scripts\Test-FailureInjection.ps1` | Runs the tagged .NET and Python failure tests; see [failure-injection.md](docs/operations/failure-injection.md). |
 | Contract drift | part of the .NET tests; set `OPSPILOT_UPDATE_CONTRACTS=1` to regenerate | See [contracts/README.md](contracts/README.md). |
 | Evaluation | see [ai-platform/evaluation/README.md](ai-platform/evaluation/README.md) | Live runs spend provider quota and are never run in CI. |
-| Monitoring | `.\scripts\Start-Monitoring.ps1` | Needs Prometheus and Grafana binaries; see [infrastructure/README.md](infrastructure/README.md). |
+| Monitoring | `docker compose -f infrastructure/docker-compose.monitoring.yml up -d` | Prometheus on 9090 and Grafana on 3000 in Docker (ADR 0033); without Docker, `.\scripts\Start-Monitoring.ps1` runs the binaries. See [infrastructure/README.md](infrastructure/README.md). |
 
 The [demo script](docs/operations/demo-script.md) walks through the
 end-to-end scenario. [Known limitations](docs/operations/known-limitations.md)

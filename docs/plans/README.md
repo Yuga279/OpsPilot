@@ -117,9 +117,10 @@ recorded in ADR 0005 (2026-12-15). Phases 1.1, 1.2, 2, 3 and 5 are
 **complete**; Phase 1.2's last item, the CI contract drift check, was closed
 on 2026-12-15. Phase 4 has one open item: the browser walkthrough of its
 acceptance gate with the real model (the Phase 6 Playwright smoke test covers
-the same UI flow, but with the test model). Phase 6 is in progress on
-`worktree-phase-6-reliability-evaluation`; its open items are listed in the
-[Phase 6 plan](./phase-6-reliability-evaluation.md). The decisions for Phases 1.2–6 are accepted as ADRs 0011–0030, and
+the same UI flow, but with the test model). Phase 6 is merged into `main`;
+its monitoring item was closed on 2026-12-17 with Prometheus and Grafana in
+Docker (ADR 0033), and its one open item, the live evaluation runs, is listed
+in the [Phase 6 plan](./phase-6-reliability-evaluation.md). The decisions for Phases 1.2–6 are accepted as ADRs 0011–0030, and
 the Phase 2 embedding identity is recorded as the ADR 0004 follow-up.
 
 See the [Phase 1 plan](./phase-1-foundation.md) for the external validation
