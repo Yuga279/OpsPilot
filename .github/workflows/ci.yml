@@ -42,24 +42,25 @@ jobs:
           Get-Content contracts/internal/opspilot-agent-runtime.v1.json | ConvertFrom-Json | Out-Null
           Get-Content contracts/internal/opspilot-api-internal.v1.json | ConvertFrom-Json | Out-Null
 
+  # PostgreSQL integration tests (ADR 0032). The job id is kept from the SQL Server era so required
+  # status checks keep matching.
   outbox-integration:
     runs-on: ubuntu-latest
     services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+      postgres:
+        # Keep the major version in step with local development and the hosted database (ADR 0032 row 1).
+        image: postgres:17
         env:
-          ACCEPT_EULA: Y
-          MSSQL_SA_PASSWORD: "Local_test_Only!42"
+          POSTGRES_PASSWORD: local_test_only
         ports:
-          - 1433:1433
+          - 5432:5432
         options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Local_test_Only!42' -C -Q 'SELECT 1' || exit 1"
-          --health-interval 10s
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
           --health-timeout 5s
-          --health-retries 10
-          --health-start-period 30s
+          --health-retries 20
     env:
-      OPSPILOT_TEST_SQL_CONNECTION: "Server=localhost,1433;Database=master;User Id=sa;Password=Local_test_Only!42;Encrypt=False;TrustServerCertificate=True"
+      OPSPILOT_TEST_DB_CONNECTION: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=local_test_only"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -67,13 +68,16 @@ jobs:
           dotnet-version: 10.0.405
       - name: Restore
         run: dotnet restore backend/OpsPilot.Tests/OpsPilot.Tests.csproj
-      - name: Run SQL Server integration tests
-        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~SqlOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~RemediationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests|FullyQualifiedName~HostileIncidentSqlTests"
-      - name: Exercise release migration CLI against master test database
+      - name: Run PostgreSQL integration tests
+        run: dotnet test backend/OpsPilot.Tests/OpsPilot.Tests.csproj --no-restore --configuration Release --filter "FullyQualifiedName~PostgresOutboxStoreTests|FullyQualifiedName~KnowledgeSqlSchemaTests|FullyQualifiedName~InvestigationSqlSchemaTests|FullyQualifiedName~RemediationSqlSchemaTests|FullyQualifiedName~SchemaVersionAndMigrationsTests|FullyQualifiedName~PostgresBehaviourTests|FullyQualifiedName~HostileIncidentSqlTests"
+      - name: Exercise release migration CLI against the test server
         shell: pwsh
         run: |
-          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_SQL_CONNECTION"
-          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_SQL_CONNECTION" --verify
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_DB_CONNECTION"
+          if ($LASTEXITCODE -ne 0) { throw "Migrations failed." }
+          dotnet run --project backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj --configuration Release -- --connection "$env:OPSPILOT_TEST_DB_CONNECTION" --verify
+          if ($LASTEXITCODE -ne 0) { throw "Migration verification failed." }
 
   frontend:
     runs-on: ubuntu-latest
@@ -138,25 +142,23 @@ jobs:
         run: uv run --locked --package opspilot-agent-runtime python agent-runtime/scripts/export_openapi.py --check
 
   # The failure-injection suite (ADR 0015, Phase 6): every test tagged Category=FailureInjection or marked
-  # failure_injection, with SQL Server so the outbox, restart and SQL-schema tests run instead of skipping.
+  # failure_injection, with PostgreSQL so the outbox, restart and SQL-schema tests run instead of skipping.
   failure-injection:
     runs-on: ubuntu-latest
     services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+      postgres:
+        image: postgres:17
         env:
-          ACCEPT_EULA: Y
-          MSSQL_SA_PASSWORD: "Local_test_Only!42"
+          POSTGRES_PASSWORD: local_test_only
         ports:
-          - 1433:1433
+          - 5432:5432
         options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Local_test_Only!42' -C -Q 'SELECT 1' || exit 1"
-          --health-interval 10s
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
           --health-timeout 5s
-          --health-retries 10
-          --health-start-period 30s
+          --health-retries 20
     env:
-      OPSPILOT_TEST_SQL_CONNECTION: "Server=localhost,1433;Database=master;User Id=sa;Password=Local_test_Only!42;Encrypt=False;TrustServerCertificate=True"
+      OPSPILOT_TEST_DB_CONNECTION: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=local_test_only"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -184,21 +186,23 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+      postgres:
+        image: postgres:17
         env:
-          ACCEPT_EULA: Y
-          MSSQL_SA_PASSWORD: "Local_test_Only!42"
+          POSTGRES_PASSWORD: local_test_only
         ports:
-          - 1433:1433
+          - 5432:5432
         options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Local_test_Only!42' -C -Q 'SELECT 1' || exit 1"
-          --health-interval 10s
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
           --health-timeout 5s
-          --health-retries 10
-          --health-start-period 30s
+          --health-retries 20
     env:
-      SQLCMDPASSWORD: "Local_test_Only!42"
+      # Read by scripts/PostgresTools.ps1 and psql, which is preinstalled on the runner image.
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: local_test_only
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -216,16 +220,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: 3.12
-      # Start-E2EStack.ps1 and Stop-E2EStack.ps1 call sqlcmd; install the Microsoft package when the runner image lacks it.
-      - name: Ensure sqlcmd is available
-        run: |
-          if ! command -v sqlcmd >/dev/null 2>&1 && [ ! -x /opt/mssql-tools18/bin/sqlcmd ]; then
-            curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc >/dev/null
-            curl -sSL "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list >/dev/null
-            sudo apt-get update
-            sudo ACCEPT_EULA=Y apt-get install -y mssql-tools18 unixodbc-dev
-          fi
-          echo "/opt/mssql-tools18/bin" >> "$GITHUB_PATH"
       - name: Install frontend dependencies and the Playwright browser
         working-directory: frontend/opspilot-web
         run: |
@@ -233,7 +227,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Start the end-to-end stack
         shell: pwsh
-        run: scripts/Start-E2EStack.ps1 -SqlServer 'localhost,1433' -SqlUser sa
+        run: scripts/Start-E2EStack.ps1
       - name: Run the Playwright smoke test
         working-directory: frontend/opspilot-web
         run: npm run e2e
@@ -350,11 +344,11 @@ jobs:
           probe opspilot-api opspilot-api:ci 18080 \
             -e PORT=18080 \
             -e ASPNETCORE_ENVIRONMENT=Production \
-            -e ConnectionStrings__Default="Server=127.0.0.1,1433;Database=OpsPilot;User Id=sa;Password=unused;Encrypt=False" \
+            -e ConnectionStrings__Default="Host=127.0.0.1;Port=5432;Database=opspilot;Username=opspilot;Password=unused" \
             -e Frontend__Origin="https://app.example.com" \
             -e Auth__Oidc__Authority="https://idp.example.test" \
             -e Auth__Oidc__ClientId="opspilot-web"
           probe opspilot-worker opspilot-worker:ci 18081 \
             -e PORT=18081 \
             -e ASPNETCORE_ENVIRONMENT=Production \
-            -e ConnectionStrings__Default="Server=127.0.0.1,1433;Database=OpsPilot;User Id=sa;Password=unused;Encrypt=False"
+            -e ConnectionStrings__Default="Host=127.0.0.1;Port=5432;Database=opspilot;Username=opspilot;Password=unused"

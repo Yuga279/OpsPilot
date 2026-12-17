@@ -45,7 +45,7 @@ public class Worker(
 
     private async Task DispatchOneBatchAsync(string connectionString, CancellationToken cancellationToken)
     {
-        var store = new SqlOutboxStore(connectionString);
+        var store = new PostgresOutboxStore(connectionString);
         var owner = $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}";
         var messages = await store.ClaimBatchAsync(
             owner,
@@ -76,7 +76,7 @@ public class Worker(
     }
 
     private async Task ReleaseRemainingLeasesAsync(
-        SqlOutboxStore store,
+        PostgresOutboxStore store,
         string owner,
         IReadOnlyList<OutboxDispatchMessage> messages,
         int startIndex)
@@ -96,7 +96,7 @@ public class Worker(
     }
 
     private async Task DeliverAsync(
-        SqlOutboxStore store,
+        PostgresOutboxStore store,
         string owner,
         OutboxDispatchMessage message,
         CancellationToken cancellationToken)
@@ -111,7 +111,7 @@ public class Worker(
             "outbox.deliver",
             ActivityKind.Consumer,
             parentContext);
-        activity?.SetTag("messaging.system", "sqlserver");
+        activity?.SetTag("messaging.system", "postgresql");
         activity?.SetTag("messaging.operation", "process");
         activity?.SetTag("messaging.message.id", message.Id);
         activity?.SetTag("messaging.destination.name", message.Type);
@@ -178,7 +178,7 @@ public class Worker(
     }
 
     private async Task DispatchToHandlerAsync(
-        SqlOutboxStore store,
+        PostgresOutboxStore store,
         string owner,
         OutboxDispatchMessage message,
         Activity? activity,
@@ -232,7 +232,7 @@ public class Worker(
     }
 
     private async Task MarkRetryAsync(
-        SqlOutboxStore store,
+        PostgresOutboxStore store,
         string owner,
         OutboxDispatchMessage message,
         string error,
@@ -259,7 +259,7 @@ public class Worker(
     }
 
     private async Task MarkDeadLetterAsync(
-        SqlOutboxStore store,
+        PostgresOutboxStore store,
         string owner,
         OutboxDispatchMessage message,
         string error,

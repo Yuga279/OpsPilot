@@ -18,6 +18,7 @@ using OpsPilot.Infrastructure.Knowledge;
 using OpsPilot.Integrations.Rag;
 using System.Threading.RateLimiting;
 using OpenTelemetry.Resources;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpsPilot.Integrations.Faults;
 using OpenTelemetry.Trace;
@@ -27,7 +28,7 @@ using System.Text.Json.Serialization;
 var builder = WebApplication.CreateBuilder(args);
 
 var telemetryEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
-builder.Services.AddOpenTelemetry()
+var telemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("opspilot-api"))
     .WithTracing(tracing =>
     {
@@ -48,6 +49,17 @@ builder.Services.AddOpenTelemetry()
             .AddMeter(OpsPilotMetrics.MeterName)
             .AddPrometheusExporter();
     });
+// Logs go to the same OTLP collector as traces (ADR 0034: Alloy, then Loki); the console logger stays.
+if (!string.IsNullOrWhiteSpace(telemetryEndpoint))
+{
+    telemetry.WithLogging(
+        logging => logging.AddOtlpExporter(options => options.Endpoint = new Uri(telemetryEndpoint, UriKind.Absolute)),
+        options =>
+        {
+            options.IncludeFormattedMessage = true;
+            options.IncludeScopes = true;
+        });
+}
 
 var devAuthEnabled = builder.Configuration.GetValue<bool>("DevAuth:Enabled");
 if (devAuthEnabled && !builder.Environment.IsDevelopment())
@@ -92,6 +104,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException("ConnectionStrings:Default must be configured.");
 }
+// A postgresql:// URL (Render, Neon, Supabase) becomes an Npgsql connection string for every reader of
+// ConnectionStrings:Default: EF Core, the health check and the outbox store.
+connectionString = PostgresConnectionString.Normalize(connectionString);
+builder.Configuration["ConnectionStrings:Default"] = connectionString;
 
 await SchemaVersionVerifier.VerifyRequiredVersionAsync(
     connectionString,
@@ -99,7 +115,7 @@ await SchemaVersionVerifier.VerifyRequiredVersionAsync(
 
 builder.Services.AddDbContext<OpsPilotDbContext>(options =>
 {
-    options.UseSqlServer(connectionString);
+    options.UseOpsPilotDatabase(connectionString);
 });
 builder.Services.AddScoped(serviceProvider =>
 {
@@ -223,7 +239,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddHealthChecks()
                 .AddCheck("self", () => HealthCheckResult
                 .Healthy(), tags: new[] { "live" })
-                .AddCheck<SqlServerHealthCheck>("sql-server", tags: new[] { "ready" });
+                .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 
 var frontendOrigin = builder.Configuration["Frontend:Origin"];
 if (string.IsNullOrWhiteSpace(frontendOrigin))
@@ -236,7 +252,10 @@ builder.Services.AddCors(options => options
                 .WithOrigins(frontendOrigin)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
-                .AllowCredentials()));
+                .AllowCredentials()
+                // The frontend is on another origin, so the browser hides ETag unless it is exposed; without it the
+                // incident page sends no If-Match and every PATCH gets 428.
+                .WithExposedHeaders("ETag")));
 
 var app = builder.Build();
 

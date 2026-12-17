@@ -21,5 +21,5 @@ public sealed class ServiceState
     public DateTimeOffset? ScenarioStartedAtUtc { get; set; }
     public DateTimeOffset LastDeployedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
 }

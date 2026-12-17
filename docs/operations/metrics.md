@@ -81,5 +81,15 @@ document upload and search:
   simulated-system number is exported. The only UUID is OpenTelemetry's
   per-process `service_instance_id` on `target_info`.
 
-Not yet done: the same check through Prometheus and the Grafana dashboard
-(ADR 0029).
+### Through Prometheus and Grafana (2026-12-17)
+
+Repeated with the Docker monitoring stack
+([ADR 0033](../adr/0033-docker-monitoring-stack.md)) scraping the end-to-end
+stack, after the same Playwright demo flow (no document upload this time):
+
+- All four scrape targets were `up`.
+- 22 of the dashboard's 28 queries returned series. The six empty queries have
+  no events to show: the two 5xx queries, `opspilot_llm_tokens_total`,
+  `opspilot_llm_fallback_total`, and the two provider-error queries.
+- Grafana's data source health check passed and the dashboard was provisioned
+  from the committed JSON.

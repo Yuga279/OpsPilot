@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);OPSPILOT_MIGRATIONS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -10,7 +11,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
-    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared as source so the runner stays a small, dependency-light tool. -->
+    <Compile Include="..\OpsPilot.Infrastructure\PostgresConnectionString.cs" Link="PostgresConnectionString.cs" />
   </ItemGroup>
 
   <ItemGroup>

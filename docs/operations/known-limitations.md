@@ -45,12 +45,18 @@ plan](../plans/production-deployment.md) holds the sequenced work. The
 
 ## Observability
 
-- The Prometheus configuration and the Grafana dashboard are committed but
-  have not been run locally: neither tool is installed on the development
-  machine (ADR 0029). Every service's `/metrics` output has been checked
-  directly against the metric contract and the dashboard's queries.
+- Prometheus and Grafana run in Docker (ADR 0033) and have been checked
+  against the end-to-end stack with the test model only. The LLM token and
+  fallback panels stay empty there, because the test model reports no usage
+  and never falls back.
+- The Docker scrape targets are the development ports. Watching the
+  end-to-end stack (other ports) needs a temporary scrape configuration.
 - The Python services default to `ENVIRONMENT=production`, so `/metrics` is
   off unless `ENVIRONMENT` or `METRICS_ENABLED` is set.
+- Logs and traces reach Loki and Tempo (ADR 0034) only when each service's
+  `.env` sets `OTEL_EXPORTER_OTLP_ENDPOINT`. Logs written in the last moments
+  before a process is killed (not stopped) can be lost, because they are sent
+  in batches.
 
 ## Gaps before production
 
@@ -61,6 +67,6 @@ plan](../plans/production-deployment.md) holds the sequenced work. The
 | Secrets management | Each app reads its own `.env` locally. Production expects injected environment variables. | Store SQL, R2, Pinecone, OpenRouter, Gemini and internal service tokens in the platform secret store, with rotation and least-privilege scopes. |
 | Service-to-service trust | Per-caller bearer tokens on internal routes (ADR 0008, ADR 0016). | mTLS or workload identity, and private network access so the RAG service, Agent Runtime and worker are unreachable from the internet. |
 | Durable checkpointer | SQLite LangGraph checkpointer on local disk, with a single writer. | A persistent disk with backups, or a server-backed checkpointer; test restart, redeploy and checkpoint failure (production plan step 2.2). |
-| Data | SQL Server Express locally. Migrations are versioned and verified at startup. | A managed SQL Server, plus backup, restore and rollback exercised against staging data, and retention and deletion rules. |
+| Data | PostgreSQL locally (ADR 0032). Migrations are versioned and verified at startup. | A managed PostgreSQL database, plus backup, restore and rollback exercised against staging data, and retention and deletion rules. |
 | Load | Basic timings only. | Load-test SSE polling and the outbox claim query. |
 | Gateway controls | Upload size and type checks and rate limits in the API. | Edge rate limits and size limits in front of the API. |

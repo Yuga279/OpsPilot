@@ -1,0 +1,204 @@
+# Free-tier Render Blueprint for OpsPilot: for demos and trials only, no payment card needed.
+# Production uses render.yaml (ADR 0031, ADR 0032). To use this file, choose New -> Blueprint in Render and set
+# the Blueprint file path to render.free.yaml.
+#
+# What changes from render.yaml, and what it costs you:
+# - Every service is a free web service, because Render has no free private services. RAG, Agent Runtime and
+#   Worker get public onrender.com URLs. Their internal endpoints still require the service bearer tokens, so
+#   set every *_TOKEN value.
+# - Free web services can't receive private-network traffic, so the *_URL values below must be the services'
+#   public https://<name>.onrender.com URLs, not internal host names.
+# - Free web services sleep after about 15 minutes without inbound HTTP traffic. A sleeping Worker runs no
+#   background jobs, and the first request after sleep waits about a minute for a cold start.
+# - The free instance hours are shared across all free services in the workspace, about 750 a month.
+# - Agent Runtime has no persistent disk, so its SQLite checkpoints (ADR 0023) are lost on every restart,
+#   deploy or sleep.
+# - There is no pre-deploy step on free services, so the API applies schema migrations when it starts
+#   (RUN_MIGRATIONS_ON_START).
+# - The free PostgreSQL database expires 30 days after it is created and has no backups (ADR 0032 row 2).
+databases:
+  - name: opspilot-db
+    databaseName: opspilot
+    user: opspilot
+    postgresMajorVersion: "17"
+    plan: free
+    ipAllowList: []
+
+services:
+  - type: web
+    name: opspilot-rag
+    plan: free
+    runtime: docker
+    dockerfilePath: ai-platform/rag-service/Dockerfile
+    dockerContext: ai-platform
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health/live
+    envVars:
+      - key: PORT
+        value: "8001"
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: EMBEDDING_DIMENSION
+        value: "768"
+      - key: EMBEDDING_CONFIG_VERSION
+        value: v1
+      - key: PINECONE_INDEX_NAME
+        value: opspilot-gemini-embedding-2-768-v1
+      - key: PINECONE_INDEX_EMBEDDING_IDENTITY
+        value: gemini/gemini-embedding-2/768/v1
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: PINECONE_API_KEY
+        sync: false
+      - key: AGENT_RUNTIME_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_WORKER_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_API_TO_RAG_TOKEN
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+
+  - type: web
+    name: opspilot-agent-runtime
+    plan: free
+    runtime: docker
+    dockerfilePath: ai-platform/agent-runtime/Dockerfile
+    dockerContext: ai-platform
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health/live
+    # SQLite checkpointer (ADR 0023): one instance. No disk on free, so /tmp is wiped on every restart.
+    numInstances: 1
+    envVars:
+      - key: PORT
+        value: "8002"
+      - key: CHECKPOINT_DB_PATH
+        value: /tmp/checkpoints.sqlite
+      - key: OPENROUTER_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: OPENROUTER_MODEL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_FALLBACK_ENABLED
+        value: "true"
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RAG_SERVICE_URL
+        sync: false # Public URL, e.g. https://opspilot-rag.onrender.com
+      - key: DOTNET_API_URL
+        sync: false # Public URL, e.g. https://opspilot-api.onrender.com
+      - key: AGENT_RUNTIME_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_WORKER_TO_AGENT_TOKEN
+        sync: false
+      - key: AGENT_RUNTIME_TO_API_TOKEN
+        sync: false
+
+  - type: web
+    name: opspilot-api
+    plan: free
+    runtime: docker
+    dockerfilePath: backend/OpsPilot.Api/Dockerfile
+    dockerContext: .
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health/ready
+    envVars:
+      - key: RUN_MIGRATIONS_ON_START
+        value: "true"
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: DevAuth__Enabled
+        value: "false"
+      - key: Database__RequiredSchemaVersion
+        value: 005-remediation.sql
+      # The internal postgresql:// URL; the services convert it to an Npgsql connection string at startup.
+      - key: ConnectionStrings__Default
+        fromDatabase:
+          name: opspilot-db
+          property: connectionString
+      - key: Frontend__Origin
+        sync: false # Exact custom domain origin, e.g. https://app.example.com
+      - key: Auth__Oidc__Authority
+        sync: false
+      - key: Auth__Oidc__ClientId
+        sync: false
+      - key: Auth__Oidc__ClientSecret
+        sync: false
+      - key: Auth__Oidc__SubjectClaim
+        value: sub
+      - key: Auth__Oidc__TenantClaim
+        value: tenant_id
+      - key: Auth__Oidc__RoleClaim
+        value: role
+      - key: RAG_SERVICE_URL
+        sync: false # Public URL, e.g. https://opspilot-rag.onrender.com
+      - key: DOTNET_API_TO_RAG_TOKEN
+        sync: false
+      - key: AGENT_RUNTIME_TO_API_TOKEN
+        sync: false
+      - key: DocumentStorage__Provider
+        value: R2
+      - key: DocumentStorage__R2__Endpoint
+        sync: false
+      - key: DocumentStorage__R2__Bucket
+        sync: false
+      - key: DocumentStorage__R2__AccessKeyId
+        sync: false
+      - key: DocumentStorage__R2__SecretAccessKey
+        sync: false
+      - key: DocumentStorage__R2__Prefix
+        value: documents
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+
+  - type: web
+    name: opspilot-worker
+    plan: free
+    runtime: docker
+    dockerfilePath: backend/OpsPilot.Worker/Dockerfile
+    dockerContext: .
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health/live
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: "8080"
+      - key: Database__RequiredSchemaVersion
+        value: 005-remediation.sql
+      # The internal postgresql:// URL; the services convert it to an Npgsql connection string at startup.
+      - key: ConnectionStrings__Default
+        fromDatabase:
+          name: opspilot-db
+          property: connectionString
+      - key: RAG_SERVICE_URL
+        sync: false # Public URL, e.g. https://opspilot-rag.onrender.com
+      - key: AGENT_RUNTIME_URL
+        sync: false # Public URL, e.g. https://opspilot-agent-runtime.onrender.com
+      - key: DOTNET_WORKER_TO_RAG_TOKEN
+        sync: false
+      - key: DOTNET_WORKER_TO_AGENT_TOKEN
+        sync: false
+      - key: DocumentStorage__Provider
+        value: R2
+      - key: DocumentStorage__R2__Endpoint
+        sync: false
+      - key: DocumentStorage__R2__Bucket
+        sync: false
+      - key: DocumentStorage__R2__AccessKeyId
+        sync: false
+      - key: DocumentStorage__R2__SecretAccessKey
+        sync: false
+      - key: DocumentStorage__R2__Prefix
+        value: documents
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false

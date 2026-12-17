@@ -1,10 +1,12 @@
 <#
 .SYNOPSIS
 Starts the five OpsPilot apps on test ports against a disposable database, for the end-to-end and Playwright
-suites (ADR 0015). Works on Windows (SQL Server Express, Windows auth) and in CI on Linux (SQL Server container).
+suites (ADR 0015). Works on Windows (a local PostgreSQL server) and in CI on Linux (a PostgreSQL container).
+The server comes from PGHOST, PGPORT, PGUSER and PGPASSWORD (see PostgresTools.ps1); psql is used only to create
+and drop the database.
 
 .DESCRIPTION
-1. Creates a new database (default OpsPilot_E2E_<random>), applies the migrations and seeds the demo data.
+1. Creates a new database (default opspilot_e2e_<random>), applies the migrations and seeds the demo data.
 2. Builds the .NET solution, then starts the API, worker, RAG API, Agent Runtime and frontend with test
    environment variables only. The Python services run their test-only fake model, fake embedder and in-memory
    vector store, so no provider key or network access is needed. Fault injection and fakes refuse to start
@@ -16,14 +18,12 @@ The developer's own .env files are not used for the .NET apps or the frontend. T
 their .env file if one exists, but every setting this script passes as an environment variable takes precedence.
 
 .EXAMPLE
-pwsh scripts/Start-E2EStack.ps1
-pwsh scripts/Start-E2EStack.ps1 -SqlServer localhost,1433 -SqlUser sa   # password in SQLCMDPASSWORD
+$env:PGPASSWORD = '...'; pwsh scripts/Start-E2EStack.ps1
 #>
 param(
-    [string] $SqlServer = $(if ($env:SQLSERVER) { $env:SQLSERVER } else { 'localhost\SQLEXPRESS01' }),
-    [string] $SqlUser,
-    [ValidatePattern('^[A-Za-z_][A-Za-z0-9_]{0,100}$')]
-    [string] $Database = ("OpsPilot_E2E_" + [guid]::NewGuid().ToString('N').Substring(0, 8)),
+    [ValidatePattern('^[a-z_][a-z0-9_]{0,62}$')]
+    [string] $Database = ("opspilot_e2e_" + [guid]::NewGuid().ToString('N').Substring(0, 8)),
+    [string] $Psql,
     [int] $TimeoutSeconds = 180,
     [switch] $NoBuild
 )
@@ -34,28 +34,22 @@ $state = Join-Path $root '.e2e'
 $logs = Join-Path $state 'logs'
 New-Item -ItemType Directory -Force -Path $logs, (Join-Path $state 'documents') | Out-Null
 . (Join-Path $PSScriptRoot 'E2EPorts.ps1')
-Add-SqlcmdToPath
+. (Join-Path $PSScriptRoot 'PostgresTools.ps1')
 
 # ---- database ----
-[string[]] $authentication = if ($SqlUser) { @('-U', $SqlUser, '-C') } else { @('-E') }
-& sqlcmd -S $SqlServer @authentication -b -Q "IF DB_ID(N'$Database') IS NULL CREATE DATABASE [$Database];"
-if ($LASTEXITCODE -ne 0) { throw "Could not create database $Database on $SqlServer." }
-$connection = if ($SqlUser) {
-    "Server=$SqlServer;Database=$Database;User Id=$SqlUser;Password=$env:SQLCMDPASSWORD;TrustServerCertificate=True;Encrypt=True"
-} else {
-    "Server=$SqlServer;Database=$Database;Integrated Security=True;TrustServerCertificate=True;Encrypt=True"
-}
+$psqlPath = Resolve-Psql -Psql $Psql
+$settings = Get-PostgresSettings -Database $Database
+Invoke-Psql -Psql $psqlPath -Database 'postgres' -Sql "CREATE DATABASE $Database;" | Out-Null
+$connection = Get-NpgsqlConnectionString -Settings $settings
 
 $configuration = 'Release'
 if (-not $NoBuild) {
     & dotnet build (Join-Path $root 'backend/OpsPilot.sln') --configuration $configuration --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw 'dotnet build failed.' }
 }
-& dotnet run --project (Join-Path $root 'backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj') --configuration $configuration --no-build -- --connection $connection
-if ($LASTEXITCODE -ne 0) { throw 'Migrations failed.' }
-$seedArgs = @{ Server = $SqlServer; Database = $Database }
-if ($SqlUser) { $seedArgs.SqlUser = $SqlUser }
-& (Join-Path $PSScriptRoot 'Seed-DevelopmentData.ps1') @seedArgs
+& dotnet run --project (Join-Path $root 'backend/OpsPilot.Migrations/OpsPilot.Migrations.csproj') --configuration $configuration --no-build -- `
+    --connection $connection --seed (Join-Path $root 'infrastructure/seed/development-data.sql')
+if ($LASTEXITCODE -ne 0) { throw 'Migrations or seeding failed.' }
 
 # ---- shared test secrets (test-only values, never used anywhere else) ----
 $tokens = @{
@@ -120,7 +114,7 @@ foreach ($app in $apps) {
     }
 }
 
-[pscustomobject]@{ Database = $Database; SqlServer = $SqlServer; SqlUser = $SqlUser; Apps = $started; Urls = $E2E } |
+[pscustomobject]@{ Database = $Database; PgHost = $settings.Host; PgPort = $settings.Port; PgUser = $settings.Username; Apps = $started; Urls = $E2E } |
     ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $state 'stack.json') -Encoding utf8
 
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)

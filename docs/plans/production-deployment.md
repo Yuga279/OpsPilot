@@ -70,9 +70,13 @@ API origins.
 - [x] Select Path A or Path B and create the decision ADR. (Recorded in [ADR 0031](../adr/0031-production-hosting-and-data-plane.md): Path A.)
 - [ ] Name the production, staging, and development environments; assign
       separate accounts/projects, DNS names, secrets, and data stores to each.
-- [ ] Confirm the managed SQL Server service for Path A, including network
-      access from Render, backup retention, point-in-time recovery, restore
-      testing, capacity, cost, and owner.
+- [ ] ~~Confirm the managed SQL Server service for Path A~~ Superseded by
+      [ADR 0032](../adr/0032-postgresql-data-plane.md): Render managed
+      PostgreSQL (`opspilot-db` in `render.yaml`, paid plan for backups and
+      point-in-time recovery), or another host per the
+      [provider guide](../operations/postgresql-providers.md). Still open:
+      confirm the plan, backup retention, a restore test, capacity, cost and
+      owner.
 - [ ] Define production data retention, deletion, and backup requirements for
       SQL records, R2 documents, Pinecone vectors, and LangGraph checkpoints.
 - [ ] Name service owners, on-call/escalation contacts, and an incident
@@ -155,11 +159,12 @@ chosen stores.
 
 ### 3. Prepare the data plane and release migration process
 
-For Path A, preserve the existing SQL Server schema and transaction model.
+The database is PostgreSQL ([ADR 0032](../adr/0032-postgresql-data-plane.md));
+the schema and transaction model are unchanged from SQL Server.
 
-- [ ] Provision separate managed SQL Server databases for staging and
-      production. Require encrypted connections and a narrowly scoped service
-      identity for the API and worker.
+- [ ] Provision separate PostgreSQL databases for staging and production (the
+      Render Blueprint declares one per Blueprint instance). Off Render,
+      require TLS and a narrowly scoped role for the API and worker.
 - [x] Turn `infrastructure/sql/*.sql` into a versioned, idempotent release
       migration artifact owned by the API release process, as required by ADR
       0010. The worker must never apply schema changes. (`OpsPilot.Migrations`.)
@@ -285,6 +290,11 @@ rollback rehearsal and restore tests have evidence; operational alerts route
 to an owner; and the product owner explicitly approves production cutover.
 
 ## Path B: required D1 replatforming work
+
+> Path B was not taken. The database moved to PostgreSQL instead
+> ([ADR 0032](../adr/0032-postgresql-data-plane.md),
+> [migration plan](./postgresql-migration.md)); this section is kept as the
+> record of what D1 would have required.
 
 If D1 is a hard requirement, create a separately estimated project and do not
 mix it with the Path A release. Its minimum scope is:

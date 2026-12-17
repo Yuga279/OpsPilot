@@ -20,10 +20,10 @@ The script runs three selections and exits nonzero if any part fails or runs no 
 | RAG API | `uv run pytest rag-service/tests -m failure_injection` |
 
 Console output and the .NET `failure-injection.trx` go to `.e2e/failure-injection/` (git-ignored). Tests that need
-SQL Server (`[SqlServerFact]` and the `*SqlSchemaTests`) are skipped unless `OPSPILOT_TEST_SQL_CONNECTION` is set;
-the CI job `failure-injection` sets it against a SQL Server service container, so nothing is skipped there.
+PostgreSQL (`[PostgresFact]`, including the `*SqlSchemaTests`) are skipped unless `OPSPILOT_TEST_DB_CONNECTION` is set;
+the CI job `failure-injection` sets it against a PostgreSQL service container, so nothing is skipped there.
 
-## Local result (2026-12-15)
+## Local result (2026-12-15, on SQL Server before the PostgreSQL move; not yet re-run on PostgreSQL)
 
 | Part | With SQL Server Express (`OPSPILOT_TEST_SQL_CONNECTION` set) | Without SQL |
 |---|---|---|
@@ -37,9 +37,9 @@ faults come from the in-repo fault hooks and doubles.
 ## Table row to tests
 
 `Pass` means the test passed in the run above. .NET names are `Class.Method` under `backend/OpsPilot.Tests`;
-Python names are under `ai-platform/<service>/tests`. "SQL" marks tests that only run with a SQL Server connection.
+Python names are under `ai-platform/<service>/tests`. "SQL" marks tests that only run with a database connection (PostgreSQL since ADR 0032).
 
-### 1. SQL Server unavailable
+### 1. Database unavailable
 
 Expected: readiness 503, ProblemDetails failures, no partial writes, outbox resumes after recovery.
 
@@ -47,8 +47,8 @@ Expected: readiness 503, ProblemDetails failures, no partial writes, outbox resu
 |---|---|---|
 | Connection string points at a closed port | `Reliability/SqlOutageTests.Readiness_is_503_when_sql_is_unreachable_and_discloses_no_connection_details` (new) | Pass |
 | Same; a request that needs the database | `Reliability/SqlOutageTests.A_request_that_needs_the_database_fails_as_problem_details_without_leaking_the_connection` (new) | Pass |
-| No connection string | `SqlServerHealthCheckTests.Missing_connection_string_returns_unhealthy_without_network_access` | Pass |
-| Outbox worker with an unreachable database, then restarted after recovery | `SqlOutboxStoreTests.A_pending_message_survives_a_worker_outage_and_is_delivered_after_a_restart` (new, SQL) | Pass |
+| No connection string | `DatabaseHealthCheckTests.Missing_connection_string_returns_unhealthy_without_network_access` | Pass |
+| Outbox worker with an unreachable database, then restarted after recovery | `PostgresOutboxStoreTests.A_pending_message_survives_a_worker_outage_and_is_delivered_after_a_restart` (new, SQL) | Pass |
 | No partial writes (atomic commit of state, outbox and audit) | `DiagnosticsOutboxTests.Ping_persists_audit_and_outbox_with_the_same_context`, `InvestigationApiTests.Start_commits_task_outbox_incident_change_event_and_audit_together` | Pass |
 
 ### 2. RAG API down during indexing
@@ -63,7 +63,7 @@ Expected: retries with backoff, succeeds after restart, dead-letters after the m
 | `...An_unexpected_exception_propagates_before_the_last_attempt_so_the_worker_retries` and the last-attempt variant | Pass |
 | `...Delete_retries_transient_failures_and_records_the_final_one`, `...Invalid_payloads_are_dead_lettered` | Pass |
 | `Knowledge/RagClientTests.Network_failures_and_timeouts_are_retryable`, `...Errors_are_classified_from_the_typed_body_or_the_status` | Pass |
-| `SqlOutboxStoreTests.Retry_attempts_are_bounded_and_final_failure_is_dead_lettered`, `...Retry_delay_prevents_reclaim_until_the_message_is_available` (SQL) | Pass |
+| `PostgresOutboxStoreTests.Retry_attempts_are_bounded_and_final_failure_is_dead_lettered`, `...Retry_delay_prevents_reclaim_until_the_message_is_available` (SQL) | Pass |
 
 ### 3. RAG API down during investigation
 
@@ -127,7 +127,7 @@ Expected: one effect.
 | `Investigations/InvestigationWorkerTests.Redelivery_and_cancelled_or_missing_tasks_do_not_call_the_runtime`, `...A_response_for_another_task_is_retryable_because_redispatch_is_idempotent` | Pass |
 | `Investigations/InternalApiTests.A_duplicate_sequence_is_stored_once`, `...A_repeated_result_for_a_finished_task_changes_nothing`, `...A_repeated_evidence_request_returns_the_same_id_and_a_different_request_a_new_one` | Pass |
 | `Investigations/InvestigationApiTests.The_same_idempotency_key_returns_the_same_task_without_a_second_message`, `...A_second_start_while_a_task_is_active_is_a_409_investigation_active` | Pass |
-| `SqlOutboxStoreTests.Concurrent_claims_never_return_the_same_message`, `...Expired_lease_is_reclaimed_and_stale_owner_cannot_complete_it` (SQL) | Pass |
+| `PostgresOutboxStoreTests.Concurrent_claims_never_return_the_same_message`, `...Expired_lease_is_reclaimed_and_stale_owner_cannot_complete_it` (SQL) | Pass |
 | `agent-runtime/test_investigation_api.test_post_runs_the_graph_in_the_background_and_is_idempotent` | Pass |
 | `rag-service/test_v1_api.test_a_retried_index_call_leaves_exactly_one_vector_per_chunk` | Pass |
 
@@ -166,9 +166,9 @@ Expected: no execution.
 
 | Test | Result |
 |---|---|
-| `SqlOutboxStoreTests.A_pending_message_survives_a_worker_outage_and_is_delivered_after_a_restart` (SQL) | Pass |
-| `SqlOutboxStoreTests.Expired_lease_is_reclaimed_and_stale_owner_cannot_complete_it` (a crashed worker's lease; SQL) | Pass |
-| `SqlOutboxStoreTests.Retry_attempts_are_bounded_and_final_failure_is_dead_lettered`, `...Concurrent_claims_never_return_the_same_message` (SQL) | Pass |
+| `PostgresOutboxStoreTests.A_pending_message_survives_a_worker_outage_and_is_delivered_after_a_restart` (SQL) | Pass |
+| `PostgresOutboxStoreTests.Expired_lease_is_reclaimed_and_stale_owner_cannot_complete_it` (a crashed worker's lease; SQL) | Pass |
+| `PostgresOutboxStoreTests.Retry_attempts_are_bounded_and_final_failure_is_dead_lettered`, `...Concurrent_claims_never_return_the_same_message` (SQL) | Pass |
 | `Investigations/InvestigationWorkerTests.The_task_is_saved_as_dispatched_before_the_runtime_is_called` | Pass |
 
 ## Gaps and caveats
@@ -179,7 +179,7 @@ Expected: no execution.
   checkpoint database, and the worker restart is a second `Worker` instance. No test kills and restarts a real OS
   process, and the Playwright suite does not cover failures. Process-level crash tests remain to be done.
 - **No SQL outage in the middle of a transaction.** "No partial writes" rests on the atomic-commit tests and on
-  EF Core transactions; nothing stops SQL Server between two statements of one request.
+  EF Core transactions; nothing stops the database between two statements of one request.
 - **The API SQL-outage tests use an unreachable host**, not a stopped service, as ADR 0015 specifies. The two are
   equivalent for the client (connection failure) but a service that dies mid-connection is not exercised.
 - **Prometheus and Grafana evidence** (matching metrics and traces for the acceptance gate) is out of scope of this suite.

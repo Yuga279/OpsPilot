@@ -1,21 +1,20 @@
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using OpsPilot.Application.Simulation;
 using OpsPilot.Domain.Incidents;
 using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Infrastructure.Persistence;
+using OpsPilot.Tests.Support;
 
 namespace OpsPilot.Tests.Investigations;
 
-/// <summary>Runs the real migration scripts on a disposable SQL Server database (ADR 0015).</summary>
+/// <summary>Runs the real migration scripts on a disposable PostgreSQL database (ADR 0015).</summary>
 public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
 {
-    private readonly string? _baseConnectionString = Environment.GetEnvironmentVariable("OPSPILOT_TEST_SQL_CONNECTION");
-    private string? _databaseName;
-    private string? _connectionString;
+    private PostgresTestDatabase? _database;
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task Migrations_apply_twice_and_every_investigation_table_matches_the_ef_model()
     {
         await ApplyMigrationsAsync();
@@ -41,17 +40,17 @@ public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
             db.ServiceStates.Add(state);
         await db.SaveChangesAsync();
 
-        Assert.NotEmpty((await db.InvestigationTasks.SingleAsync()).RowVersion);
+        Assert.NotEqual(0u, (await db.InvestigationTasks.SingleAsync()).RowVersion);
         Assert.Single(await db.InvestigationEvents.ToListAsync());
         Assert.Single(await db.IncidentEvidenceItems.ToListAsync());
         Assert.Single(await db.RootCauseHypotheses.ToListAsync());
         var payment = await db.ServiceStates.SingleAsync(x => x.ServiceKey == "payment-api");
-        Assert.NotEmpty(payment.RowVersion);
+        Assert.NotEqual(0u, payment.RowVersion);
         Assert.Equal("payment-db-pool-exhaustion", payment.ActiveScenario);
         Assert.Equal(4, await db.ServiceStates.CountAsync());
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task The_filtered_unique_index_allows_one_active_task_per_incident()
     {
         await ApplyMigrationsAsync();
@@ -63,8 +62,8 @@ public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
 
         db.InvestigationTasks.Add(NewTask(tenant, incident, InvestigationTaskStatus.Queued, "k2"));
         var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Contains(((SqlException)duplicate.InnerException!).Number, new[] { 2601, 2627 });
-        Assert.Contains("UX_InvestigationTasks_ActivePerIncident", duplicate.InnerException!.Message);
+        Assert.True(OpsPilotDatabase.IsUniqueViolation(duplicate));
+        Assert.Contains("ux_investigation_tasks_active_per_incident", duplicate.InnerException!.Message);
 
         // Another incident, and the same incident once the first task is terminal, may have an active task.
         db.ChangeTracker.Clear();
@@ -79,7 +78,7 @@ public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
         Assert.Equal(3, await db.InvestigationTasks.CountAsync());
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task The_idempotency_key_event_sequence_evidence_key_and_state_keys_are_unique()
     {
         await ApplyMigrationsAsync();
@@ -100,7 +99,7 @@ public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
             NewHypothesis(tenant, incident, task.Id, 1), NewHypothesis(tenant, incident, task.Id, 1)));
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task A_stale_task_rowversion_is_rejected()
     {
         await ApplyMigrationsAsync();
@@ -121,58 +120,12 @@ public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
     }
 
-    public async Task InitializeAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_baseConnectionString))
-            return;
-        var master = new SqlConnectionStringBuilder(_baseConnectionString) { InitialCatalog = "master" };
-        _databaseName = $"OpsPilotInvestigationTests_{Guid.NewGuid():N}";
-        await using (var connection = new SqlConnection(master.ConnectionString))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"CREATE DATABASE [{_databaseName}]";
-            await command.ExecuteNonQueryAsync();
-        }
-        master.InitialCatalog = _databaseName;
-        _connectionString = master.ConnectionString;
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (_baseConnectionString is null || _databaseName is null)
-            return;
-        SqlConnection.ClearAllPools();
-        var master = new SqlConnectionStringBuilder(_baseConnectionString) { InitialCatalog = "master" };
-        await using var connection = new SqlConnection(master.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"ALTER DATABASE [{_databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_databaseName}];";
-        await command.ExecuteNonQueryAsync();
-    }
-
     private static async Task AssertUniqueViolationAsync(OpsPilotDbContext db, Action add)
     {
         add();
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Contains(((SqlException)exception.InnerException!).Number, new[] { 2601, 2627 });
+        Assert.True(OpsPilotDatabase.IsUniqueViolation(exception));
         db.ChangeTracker.Clear();
-    }
-
-    private async Task ApplyMigrationsAsync()
-    {
-        var directory = FindSqlDirectory();
-        foreach (var file in Directory.GetFiles(directory, "*.sql").Order(StringComparer.Ordinal))
-        {
-            for (var pass = 0; pass < 2; pass++)
-            {
-                await using var connection = new SqlConnection(_connectionString);
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = await File.ReadAllTextAsync(file);
-                await command.ExecuteNonQueryAsync();
-            }
-        }
     }
 
     private async Task<(Guid Tenant, Guid Incident)> SeedIncidentAsync(Guid? existingTenant = null)
@@ -194,9 +147,6 @@ public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
         return (tenant, incident.Id);
     }
 
-    private OpsPilotDbContext Context(Guid? tenant) =>
-        new(new DbContextOptionsBuilder<OpsPilotDbContext>().UseSqlServer(_connectionString).Options, tenant);
-
     private static InvestigationTask NewTask(Guid tenant, Guid incident, InvestigationTaskStatus status, string key) => new()
     {
         Id = Guid.CreateVersion7(), TenantId = tenant, IncidentId = incident, Status = status, IdempotencyKey = key,
@@ -215,13 +165,15 @@ public sealed class InvestigationSqlSchemaTests : IAsyncLifetime
         Confidence = 0.5, Status = HypothesisStatus.Unverified,
     };
 
-    private static string FindSqlDirectory()
+    public async Task InitializeAsync() => _database = await PostgresTestDatabase.CreateAsync("investigation");
+
+    public async Task DisposeAsync()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "infrastructure", "sql")))
-            directory = directory.Parent;
-        return directory is null
-            ? throw new DirectoryNotFoundException("infrastructure/sql was not found above the test output directory.")
-            : Path.Combine(directory.FullName, "infrastructure", "sql");
+        if (_database is not null)
+            await _database.DisposeAsync();
     }
+
+    private Task ApplyMigrationsAsync() => _database!.ApplySchemaScriptsAsync();
+
+    private OpsPilotDbContext Context(Guid? tenant) => _database!.Context(tenant);
 }

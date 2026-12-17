@@ -1,20 +1,25 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 return await MigrationProgram.RunAsync(args);
 
 internal static class MigrationProgram
 {
-    private const string HistoryTable = "dbo.OpsPilotSchemaMigrations";
+    // Read by SchemaVersionVerifier at API and worker startup; keep the two names in step.
+    private const string HistoryTable = "public.opspilot_schema_migrations";
+
+    // Any fixed 64-bit key: serialises concurrent runs of this tool against one database.
+    private const long MigrationLockKey = 0x4F70_7350_696C_6F74; // "OpsPilot"
 
     public static async Task<int> RunAsync(string[] args)
     {
         try
         {
             var command = ParseArguments(args);
-            await using var connection = new SqlConnection(command.ConnectionString);
+            await using var connection = new NpgsqlConnection(command.ConnectionString);
             await connection.OpenAsync();
+            await AcquireMigrationLockAsync(connection);
             await EnsureHistoryTableAsync(connection);
 
             var migrations = LoadMigrations();
@@ -40,9 +45,18 @@ internal static class MigrationProgram
                 Console.WriteLine($"Applied: {migration.Id}");
             }
 
+            if (command.SeedPath is not null)
+            {
+                // Development data only; the script is idempotent and is not recorded as a migration.
+                await using var seedCommand = connection.CreateCommand();
+                seedCommand.CommandText = await File.ReadAllTextAsync(command.SeedPath, Encoding.UTF8);
+                await seedCommand.ExecuteNonQueryAsync();
+                Console.WriteLine($"Seeded: {Path.GetFileName(command.SeedPath)}");
+            }
+
             return 0;
         }
-        catch (Exception exception) when (exception is SqlException or InvalidOperationException or ArgumentException)
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or ArgumentException or IOException)
         {
             Console.Error.WriteLine($"Migration failed: {exception.Message}");
             return 1;
@@ -52,6 +66,7 @@ internal static class MigrationProgram
     internal static MigrationCommand ParseArguments(string[] args)
     {
         string? connectionString = null;
+        string? seedPath = null;
         var verifyOnly = false;
         for (var index = 0; index < args.Length; index++)
         {
@@ -63,15 +78,23 @@ internal static class MigrationProgram
                 case "--verify":
                     verifyOnly = true;
                     break;
+                case "--seed" when index + 1 < args.Length:
+                    seedPath = args[++index];
+                    break;
                 default:
-                    throw new ArgumentException("Usage: OpsPilot.Migrations --connection <SQL Server connection string> [--verify].");
+                    throw new ArgumentException("Usage: OpsPilot.Migrations --connection <PostgreSQL connection string> [--verify | --seed <SQL file>].");
             }
         }
 
+        if (verifyOnly && seedPath is not null)
+            throw new ArgumentException("--verify and --seed cannot be combined.");
+        if (seedPath is not null && !File.Exists(seedPath))
+            throw new ArgumentException($"Seed script '{seedPath}' was not found.");
+
         connectionString ??= Environment.GetEnvironmentVariable("ConnectionStrings__Default");
         if (string.IsNullOrWhiteSpace(connectionString))
-            throw new ArgumentException("A SQL Server connection string is required. Pass --connection or set ConnectionStrings__Default.");
-        return new MigrationCommand(connectionString, verifyOnly);
+            throw new ArgumentException("A PostgreSQL connection string is required. Pass --connection or set ConnectionStrings__Default.");
+        return new MigrationCommand(OpsPilot.Migrations.PostgresConnectionString.Normalize(connectionString), verifyOnly, seedPath);
     }
 
     internal static IReadOnlyList<MigrationScript> LoadMigrations()
@@ -85,8 +108,6 @@ internal static class MigrationProgram
             .Select(path =>
             {
                 var sql = File.ReadAllText(path, Encoding.UTF8);
-                if (sql.Split('\n').Any(line => string.Equals(line.Trim(), "GO", StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException($"Migration '{Path.GetFileName(path)}' contains a GO batch separator, which release migrations do not support.");
                 return new MigrationScript(Path.GetFileName(path), sql, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sql))));
             })
             .ToList();
@@ -96,24 +117,43 @@ internal static class MigrationProgram
         return migrations;
     }
 
-    private static async Task EnsureHistoryTableAsync(SqlConnection connection)
+    /// <summary>Applies one script with its history row, exactly as a run does. For tests.</summary>
+    internal static async Task ApplyAsync(string connectionString, MigrationScript migration)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await AcquireMigrationLockAsync(connection);
+        await EnsureHistoryTableAsync(connection);
+        await ApplyMigrationAsync(connection, migration);
+    }
+
+    private static async Task AcquireMigrationLockAsync(NpgsqlConnection connection)
+    {
+        // A session-level lock, released when the connection closes.
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT pg_advisory_lock(@key);";
+        command.Parameters.AddWithValue("key", MigrationLockKey);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task EnsureHistoryTableAsync(NpgsqlConnection connection)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = $"""
-            IF OBJECT_ID(N'{HistoryTable}', N'U') IS NULL
-            CREATE TABLE {HistoryTable} (
-                Id nvarchar(260) NOT NULL CONSTRAINT PK_OpsPilotSchemaMigrations PRIMARY KEY,
-                Checksum char(64) NOT NULL,
-                AppliedAtUtc datetimeoffset NOT NULL
+            CREATE TABLE IF NOT EXISTS {HistoryTable} (
+                id varchar(260) NOT NULL,
+                checksum character(64) NOT NULL,
+                applied_at_utc timestamptz NOT NULL,
+                CONSTRAINT pk_opspilot_schema_migrations PRIMARY KEY (id)
             );
             """;
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task<Dictionary<string, string>> GetAppliedMigrationsAsync(SqlConnection connection)
+    private static async Task<Dictionary<string, string>> GetAppliedMigrationsAsync(NpgsqlConnection connection)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT Id, Checksum FROM {HistoryTable};";
+        command.CommandText = $"SELECT id, checksum FROM {HistoryTable};";
         await using var reader = await command.ExecuteReaderAsync();
         var applied = new Dictionary<string, string>(StringComparer.Ordinal);
         while (await reader.ReadAsync())
@@ -132,9 +172,10 @@ internal static class MigrationProgram
         }
     }
 
-    private static async Task ApplyMigrationAsync(SqlConnection connection, MigrationScript migration)
+    private static async Task ApplyMigrationAsync(NpgsqlConnection connection, MigrationScript migration)
     {
-        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+        // PostgreSQL DDL is transactional: a failing script leaves no partial schema and no history row.
+        await using var transaction = await connection.BeginTransactionAsync();
         try
         {
             await using (var scriptCommand = connection.CreateCommand())
@@ -147,9 +188,9 @@ internal static class MigrationProgram
             await using (var historyCommand = connection.CreateCommand())
             {
                 historyCommand.Transaction = transaction;
-                historyCommand.CommandText = $"INSERT INTO {HistoryTable} (Id, Checksum, AppliedAtUtc) VALUES (@Id, @Checksum, SYSUTCDATETIME());";
-                historyCommand.Parameters.AddWithValue("@Id", migration.Id);
-                historyCommand.Parameters.AddWithValue("@Checksum", migration.Checksum);
+                historyCommand.CommandText = $"INSERT INTO {HistoryTable} (id, checksum, applied_at_utc) VALUES (@id, @checksum, now());";
+                historyCommand.Parameters.AddWithValue("id", migration.Id);
+                historyCommand.Parameters.AddWithValue("checksum", migration.Checksum);
                 await historyCommand.ExecuteNonQueryAsync();
             }
 
@@ -162,6 +203,6 @@ internal static class MigrationProgram
         }
     }
 
-    internal sealed record MigrationCommand(string ConnectionString, bool VerifyOnly);
+    internal sealed record MigrationCommand(string ConnectionString, bool VerifyOnly, string? SeedPath = null);
     internal sealed record MigrationScript(string Id, string Sql, string Checksum);
 }

@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # Anything but development or test is treated as production: test-only features refuse to start.
     environment: Literal["development", "test", "production"] = "production"
     metrics_enabled: bool | None = None  # default: on in development and test, off otherwise
+    # Traces and logs go to this OTLP gRPC endpoint when set, e.g. http://localhost:4317 for local Alloy (ADR 0034).
+    otel_exporter_otlp_endpoint: str | None = None
     fault_injection: str | None = None  # ADR 0015, e.g. "embedding=status_429:1;pinecone=unavailable:3"
     # "fake" uses the offline hashing embedder, "memory" a process-local vector store (tests, keyless CI).
     vector_store: Literal["pinecone", "memory"] = "pinecone"

@@ -9,7 +9,7 @@ monorepo with five separately runnable applications:
 4. `ai-platform/agent-runtime` - Python LangGraph runtime.
 5. `backend/OpsPilot.Worker` - independent .NET background worker.
 
-The worker is scaffolded to use the .NET-owned SQL Server outbox. A separate
+The worker uses the .NET-owned PostgreSQL outbox. A separate
 message broker is not introduced for local development.
 
 ## Repository structure
@@ -49,20 +49,47 @@ documented in [`docs/plans/`](./docs/plans/README.md). See
 - .NET 10 SDK
 - Python 3.12 and uv
 - Node.js and npm (frontend Node.js version is pinned in `frontend/opspilot-web/package.json`)
-- SQL Server Express or Developer Edition
+- PostgreSQL 17 (16 or later works; CI and the hosted database use 17)
 
 Verified locally: .NET SDK 10.0.405, Python 3.12.10, Node.js 26.14.0,
-npm 11.21.3, and SQL Server Express 2019. The Python 3.12 interpreter is
+npm 11.21.3, and PostgreSQL 17.12. The Python 3.12 interpreter is
 installed per-user and is not on the current PATH; the commands below use
 its explicit path when creating virtual environments.
 
-The current local SQL instance is `SQLEXPRESS01`. The .NET API and worker
-each have their own `.env.example` with a Windows-integrated SQL connection.
-Initialize the development database once from an elevated or otherwise
-authorized SQL account:
+### Local PostgreSQL
+
+The database is PostgreSQL ([ADR 0032](./docs/adr/0032-postgresql-data-plane.md)),
+installed natively on Windows; Docker is not needed.
+
+1. Install PostgreSQL 17 with the EDB Windows installer
+   (<https://www.postgresql.org/download/windows/>). Keep the defaults: the
+   `postgresql-x64-17` Windows service, port 5432 and the `postgres`
+   superuser. Note the password you choose for `postgres`.
+2. Optionally add `C:\Program Files\PostgreSQL\17\bin` to `PATH`. The
+   scripts find `psql` there without it.
+3. Create the `opspilot` database, apply the schema, and add the demo data:
+
+   ```powershell
+   $env:PGPASSWORD = '<your postgres password>'
+   .\scripts\Initialize-LocalDatabase.ps1
+   .\scripts\Seed-DevelopmentData.ps1
+   ```
+
+   Both scripts are safe to re-run. They read `PGHOST`, `PGPORT` and `PGUSER`
+   (defaults `localhost`, `5432`, `postgres`) and take `-Database` (default
+   `opspilot`). Re-running the seed restarts the Phase 4 payment scenario.
+
+4. Set `ConnectionStrings__Default` in the API and worker `.env` files (see
+   their `.env.example`):
+   `Host=localhost;Port=5432;Database=opspilot;Username=postgres;Password=<your postgres password>`.
+
+To run the PostgreSQL integration tests, point `OPSPILOT_TEST_DB_CONNECTION`
+at the server's `postgres` database. Each test creates and drops its own
+database:
 
 ```powershell
-.\scripts\Initialize-LocalDatabase.ps1
+$env:OPSPILOT_TEST_DB_CONNECTION = 'Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=<your postgres password>'
+dotnet test backend/OpsPilot.sln
 ```
 
 ## Run each application
@@ -74,8 +101,8 @@ from a separate PowerShell terminal. `.env` files are ignored by Git.
 | Deployable | Environment file | Configuration owned by this app |
 |---|---|---|
 | React frontend | `frontend/opspilot-web/.env` | Public .NET API URL only; never put secrets in `VITE_*` settings. |
-| .NET API | `backend/OpsPilot.Api/.env` | SQL Server connection, frontend CORS origin, RAG URL and `DOTNET_API_TO_RAG_TOKEN`, document storage root, and knowledge rate limits. |
-| .NET worker | `backend/OpsPilot.Worker/.env` | SQL Server connection, AI-service URLs, per-caller service tokens, and the same document storage root as the API. |
+| .NET API | `backend/OpsPilot.Api/.env` | PostgreSQL connection, frontend CORS origin, RAG URL and `DOTNET_API_TO_RAG_TOKEN`, document storage root, and knowledge rate limits. |
+| .NET worker | `backend/OpsPilot.Worker/.env` | PostgreSQL connection, AI-service URLs, per-caller service tokens, and the same document storage root as the API. |
 | RAG API | `ai-platform/rag-service/.env` | One selected embedding provider/model, Pinecone credentials/index, and inbound service tokens. |
 | Agent Runtime | `ai-platform/agent-runtime/.env` | OpenRouter reasoning primary, Gemini fallback credentials/models, RAG URL, and service tokens. |
 
@@ -161,12 +188,12 @@ readiness with:
 ## Foundation verification checklist
 
 - [x] Each application has an independent start command and health endpoint.
-- [x] SQL Server Express is reachable and the `OpsPilot` database is online.
+- [x] PostgreSQL is reachable and the `opspilot` database is online.
 - [x] The frontend production build and lint pass.
 - [x] The .NET solution builds and its test project passes.
 - [x] Both Python virtual environments install their declared dependencies.
 - [x] All five liveness endpoints respond successfully.
-- [x] The API and worker can connect to the local SQL database.
+- [x] The API and worker can connect to the local PostgreSQL database.
 - [x] OpenRouter, Gemini, and Pinecone settings are present in their owning
   app's local environment files; local AI configuration readiness passes.
 - [ ] Verify external provider connectivity, selected model availability and
@@ -185,14 +212,14 @@ cost, and Pinecone compatibility also remain unverified.
 
 | What | Command | Notes |
 |---|---|---|
-| .NET build and tests | `dotnet test backend/OpsPilot.sln -c Release` | SQL Server tests run only when `OPSPILOT_TEST_SQL_CONNECTION` is set. |
+| .NET build and tests | `dotnet test backend/OpsPilot.sln -c Release` | PostgreSQL tests run only when `OPSPILOT_TEST_DB_CONNECTION` is set. |
 | Python tests | from `ai-platform/`: `uv run --package opspilot-rag-service pytest rag-service/tests` and the same for `opspilot-agent-runtime` | Fake providers; no keys needed. |
 | Frontend | from `frontend/opspilot-web`: `npm test`, `npm run lint`, `npm run build` | |
 | End-to-end smoke test | `.\scripts\Start-E2EStack.ps1`, then `npm run e2e` in `frontend/opspilot-web`, then `.\scripts\Stop-E2EStack.ps1` | Starts all five apps on test ports with the test model against a disposable database (ADR 0015). |
 | Failure injection | `.\scripts\Test-FailureInjection.ps1` | Runs the tagged .NET and Python failure tests; see [failure-injection.md](docs/operations/failure-injection.md). |
 | Contract drift | part of the .NET tests; set `OPSPILOT_UPDATE_CONTRACTS=1` to regenerate | See [contracts/README.md](contracts/README.md). |
 | Evaluation | see [ai-platform/evaluation/README.md](ai-platform/evaluation/README.md) | Live runs spend provider quota and are never run in CI. |
-| Monitoring | `.\scripts\Start-Monitoring.ps1` | Needs Prometheus and Grafana binaries; see [infrastructure/README.md](infrastructure/README.md). |
+| Monitoring | `docker compose -f infrastructure/docker-compose.monitoring.yml up -d` | Prometheus on 9090 and Grafana on 3000 in Docker (ADR 0033); without Docker, `.\scripts\Start-Monitoring.ps1` runs the binaries. See [infrastructure/README.md](infrastructure/README.md). |
 
 The [demo script](docs/operations/demo-script.md) walks through the
 end-to-end scenario. [Known limitations](docs/operations/known-limitations.md)

@@ -1,30 +1,32 @@
-using System.Data;
-using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using OpsPilot.Infrastructure;
+using OpsPilot.Tests.Support;
 using OpsPilot.Worker;
 
 namespace OpsPilot.Tests.Deployment;
 
 public sealed class SchemaVersionAndMigrationsTests : IAsyncLifetime
 {
-    private readonly string? _baseConnectionString = Environment.GetEnvironmentVariable("OPSPILOT_TEST_SQL_CONNECTION");
-    private string? _databaseName;
-    private string? _connectionString;
+    private PostgresTestDatabase? _database;
+
+    private string ConnectionString => _database!.ConnectionString;
 
     [Fact]
     public async Task Schema_version_verifier_skips_when_unset_and_rejects_oversized_names()
     {
-        await SchemaVersionVerifier.VerifyRequiredVersionAsync("Server=unused.invalid;Database=unused", null);
-        await SchemaVersionVerifier.VerifyRequiredVersionAsync("Server=unused.invalid;Database=unused", "   ");
+        await SchemaVersionVerifier.VerifyRequiredVersionAsync("Host=unused.invalid;Database=unused", null);
+        await SchemaVersionVerifier.VerifyRequiredVersionAsync("Host=unused.invalid;Database=unused", "   ");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             SchemaVersionVerifier.VerifyRequiredVersionAsync(
-                "Server=unused.invalid;Database=unused",
+                "Host=unused.invalid;Database=unused",
                 new string('a', 261)));
     }
 
     [Fact]
-    public void Migration_scripts_load_in_deterministic_order_without_go_batches()
+    public void Migration_scripts_load_in_deterministic_order()
     {
         var migrations = MigrationProgram.LoadMigrations();
 
@@ -32,10 +34,9 @@ public sealed class SchemaVersionAndMigrationsTests : IAsyncLifetime
             [
                 "001-platform-core.sql",
                 "002-incidents.sql",
-                "002-knowledge.sql",
-                "003-investigations.sql",
-                "004-remediation.sql",
-                "005-tenant-scoped-keys.sql",
+                "003-knowledge.sql",
+                "004-investigations.sql",
+                "005-remediation.sql",
             ],
             migrations.Select(x => x.Id).ToArray());
         Assert.All(migrations, migration => Assert.Equal(64, migration.Checksum.Length));
@@ -44,47 +45,50 @@ public sealed class SchemaVersionAndMigrationsTests : IAsyncLifetime
     [Fact]
     public void Migration_cli_argument_parser_validates_flags()
     {
-        var parsed = MigrationProgram.ParseArguments(["--connection", "Server=.;Database=OpsPilot", "--verify"]);
-        Assert.Equal("Server=.;Database=OpsPilot", parsed.ConnectionString);
+        var parsed = MigrationProgram.ParseArguments(["--connection", "Host=localhost;Database=opspilot", "--verify"]);
+        Assert.Equal("Host=localhost;Database=opspilot", parsed.ConnectionString);
         Assert.True(parsed.VerifyOnly);
 
         Assert.Throws<ArgumentException>(() => MigrationProgram.ParseArguments(["--unknown"]));
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task Migrations_apply_verify_and_satisfy_schema_version_verifier_and_outbox_lease_release()
     {
-        // Before migrations run, requiring 003-investigations.sql fails clearly.
+        // Before migrations run, requiring a migration fails clearly instead of with a missing-table error.
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SchemaVersionVerifier.VerifyRequiredVersionAsync(_connectionString!, "003-investigations.sql"));
+            SchemaVersionVerifier.VerifyRequiredVersionAsync(ConnectionString, "004-investigations.sql"));
 
-        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", _connectionString!]));
-        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", _connectionString!, "--verify"]));
+        // --verify fails before anything is applied.
+        Assert.Equal(1, await MigrationProgram.RunAsync(["--connection", ConnectionString, "--verify"]));
+        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", ConnectionString]));
+        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", ConnectionString, "--verify"]));
         // Applying a second time is idempotent.
-        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", _connectionString!]));
+        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", ConnectionString]));
 
-        await SchemaVersionVerifier.VerifyRequiredVersionAsync(_connectionString!, "003-investigations.sql");
+        await SchemaVersionVerifier.VerifyRequiredVersionAsync(ConnectionString, "004-investigations.sql");
+        await SchemaVersionVerifier.VerifyRequiredVersionAsync(ConnectionString, "005-remediation.sql");
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SchemaVersionVerifier.VerifyRequiredVersionAsync(_connectionString!, "999-missing.sql"));
+            SchemaVersionVerifier.VerifyRequiredVersionAsync(ConnectionString, "999-missing.sql"));
 
-        // Verify graceful-shutdown outbox lease release restores Pending status and Attempts count.
+        // Graceful-shutdown outbox lease release restores Pending status and the attempt count.
         var outboxId = Guid.NewGuid();
-        await using (var connection = new SqlConnection(_connectionString!))
+        await using (var connection = await _database!.OpenAsync())
         {
-            await connection.OpenAsync();
             await using var insert = connection.CreateCommand();
             insert.CommandText = """
-                INSERT INTO messaging.OutboxMessages
-                    (Id, TenantId, Type, PayloadJson, CorrelationId, TraceParent, CreatedAtUtc, AvailableAtUtc, Attempts, Status)
+                INSERT INTO messaging.outbox_messages
+                    (id, tenant_id, type, payload_json, correlation_id, trace_parent, created_at_utc, available_at_utc, attempts, status)
                 VALUES
-                    (@Id, @TenantId, N'Diagnostics.Ping', N'{}', N'corr', N'00-0123456789abcdef0123456789abcdef-0123456789abcdef-01', SYSUTCDATETIME(), SYSUTCDATETIME(), 0, 0);
+                    (@id, @tenant_id, 'Diagnostics.Ping', '{}', 'corr', '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+                     clock_timestamp(), clock_timestamp(), 0, 0);
                 """;
-            insert.Parameters.Add("@Id", SqlDbType.UniqueIdentifier).Value = outboxId;
-            insert.Parameters.Add("@TenantId", SqlDbType.UniqueIdentifier).Value = Guid.NewGuid();
+            insert.Parameters.AddWithValue("id", outboxId);
+            insert.Parameters.AddWithValue("tenant_id", Guid.NewGuid());
             await insert.ExecuteNonQueryAsync();
         }
 
-        var store = new SqlOutboxStore(_connectionString!);
+        var store = new PostgresOutboxStore(ConnectionString);
         var claimed = Assert.Single(await store.ClaimBatchAsync("worker-shutdown", 1, 5, TimeSpan.FromMinutes(5), CancellationToken.None));
         Assert.Equal(1, claimed.Attempts);
 
@@ -97,39 +101,110 @@ public sealed class SchemaVersionAndMigrationsTests : IAsyncLifetime
         Assert.Equal(1, reclaimed.Attempts);
     }
 
-    public async Task InitializeAsync()
+    [PostgresFact]
+    public async Task A_failing_migration_leaves_no_partial_schema_and_no_history_row()
     {
-        if (string.IsNullOrWhiteSpace(_baseConnectionString))
-            return;
+        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", ConnectionString]));
+        var broken = new MigrationProgram.MigrationScript(
+            "900-broken.sql",
+            "CREATE TABLE public.half_done (id int); SELECT * FROM public.no_such_table;",
+            new string('0', 64));
 
-        _databaseName = $"OpsPilotMigrationsTest_{Guid.NewGuid():N}";
-        await using (var master = new SqlConnection(_baseConnectionString))
+        await Assert.ThrowsAnyAsync<Npgsql.PostgresException>(() =>
+            MigrationProgram.ApplyAsync(ConnectionString, broken));
+
+        await using var connection = await _database!.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT (to_regclass('public.half_done') IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM public.opspilot_schema_migrations WHERE id = '900-broken.sql');
+            """;
+        Assert.Equal(true, await command.ExecuteScalarAsync());
+    }
+
+    /// <summary>
+    /// The hand-written scripts and the EF Core model describe the same tables, columns, types and nullability,
+    /// so a model change without a script (or the reverse) fails here instead of at runtime.
+    /// </summary>
+    [PostgresFact]
+    public async Task Every_table_and_column_in_the_ef_model_matches_the_schema_scripts()
+    {
+        Assert.Equal(0, await MigrationProgram.RunAsync(["--connection", ConnectionString]));
+
+        var actual = new Dictionary<(string Schema, string Table, string Column), (string Type, bool Nullable)>();
+        await using (var connection = await _database!.OpenAsync())
         {
-            await master.OpenAsync();
-            await using var create = master.CreateCommand();
-            create.CommandText = $"CREATE DATABASE [{_databaseName}];";
-            await create.ExecuteNonQueryAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT c.table_schema, c.table_name, c.column_name,
+                       format_type(a.atttypid, a.atttypmod), c.is_nullable = 'YES'
+                FROM information_schema.columns c
+                JOIN pg_catalog.pg_attribute a
+                  ON a.attrelid = format('%I.%I', c.table_schema, c.table_name)::regclass
+                 AND a.attname = c.column_name
+                WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema');
+                """;
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                actual[(reader.GetString(0), reader.GetString(1), reader.GetString(2))] = (reader.GetString(3), reader.GetBoolean(4));
         }
 
-        var builder = new SqlConnectionStringBuilder(_baseConnectionString)
+        await using var db = _database.Context(null);
+        var model = db.GetService<IDesignTimeModel>().Model;
+        var problems = new List<string>();
+        var modelTables = new HashSet<(string, string)>();
+        foreach (var entity in model.GetEntityTypes())
         {
-            InitialCatalog = _databaseName,
-        };
-        _connectionString = builder.ConnectionString;
+            var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+            modelTables.Add((table.Schema!, table.Name));
+            foreach (var property in entity.GetProperties())
+            {
+                var column = property.GetColumnName(table)!;
+                if (column == "xmin")
+                    continue; // A system column on every PostgreSQL table, not declared by the scripts.
+                if (!actual.TryGetValue((table.Schema!, table.Name, column), out var found))
+                {
+                    problems.Add($"{table.Schema}.{table.Name}.{column} is in the EF model but not in the scripts.");
+                    continue;
+                }
+
+                var expectedType = Normalize(property.GetColumnType(table));
+                if (expectedType != Normalize(found.Type))
+                    problems.Add($"{table.Schema}.{table.Name}.{column}: EF expects {expectedType}, the scripts create {found.Type}.");
+                if (property.IsColumnNullable(table) != found.Nullable)
+                    problems.Add($"{table.Schema}.{table.Name}.{column}: EF nullable={property.IsColumnNullable(table)}, the scripts nullable={found.Nullable}.");
+            }
+        }
+
+        foreach (var (schema, tableName, column) in actual.Keys)
+        {
+            if (schema == "public" && tableName == "opspilot_schema_migrations")
+                continue;
+            if (!modelTables.Contains((schema, tableName)))
+                problems.Add($"{schema}.{tableName} is created by the scripts but not mapped in the EF model.");
+            else if (!model.GetEntityTypes().Any(e => e.GetSchema() == schema && e.GetTableName() == tableName
+                         && e.GetProperties().Any(p => p.GetColumnName(StoreObjectIdentifier.Table(tableName, schema)) == column)))
+                problems.Add($"{schema}.{tableName}.{column} is created by the scripts but not mapped in the EF model.");
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Distinct()));
     }
+
+    private static string Normalize(string type) => type.ToLowerInvariant() switch
+    {
+        "integer" or "int" or "int4" => "integer",
+        "bigint" or "int8" => "bigint",
+        "boolean" or "bool" => "boolean",
+        "timestamp with time zone" or "timestamptz" => "timestamp with time zone",
+        "double precision" or "float8" => "double precision",
+        var other => other,
+    };
+
+    public async Task InitializeAsync() => _database = await PostgresTestDatabase.CreateAsync("migrations");
 
     public async Task DisposeAsync()
     {
-        if (string.IsNullOrWhiteSpace(_baseConnectionString) || string.IsNullOrWhiteSpace(_databaseName))
-            return;
-
-        await using var master = new SqlConnection(_baseConnectionString);
-        await master.OpenAsync();
-        await using var drop = master.CreateCommand();
-        drop.CommandText = $"""
-            ALTER DATABASE [{_databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-            DROP DATABASE [{_databaseName}];
-            """;
-        await drop.ExecuteNonQueryAsync();
+        if (_database is not null)
+            await _database.DisposeAsync();
     }
 }

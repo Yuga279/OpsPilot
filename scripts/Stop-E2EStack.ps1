@@ -31,10 +31,18 @@ foreach ($app in $stack.Apps) {
     }
 }
 
-if (-not $KeepDatabase -and $stack.Database -like 'OpsPilot_E2E_*') {
-    Add-SqlcmdToPath
-    [string[]] $authentication = if ($stack.SqlUser) { @('-U', $stack.SqlUser, '-C') } else { @('-E') }
-    & sqlcmd -S $stack.SqlServer @authentication -b -Q "IF DB_ID(N'$($stack.Database)') IS NOT NULL BEGIN ALTER DATABASE [$($stack.Database)] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$($stack.Database)]; END"
-    if ($LASTEXITCODE -eq 0) { Write-Host "Dropped $($stack.Database)" }
+if (-not $KeepDatabase -and $stack.Database -match '^opspilot_e2e_[a-z0-9]+$') {
+    . (Join-Path $PSScriptRoot 'PostgresTools.ps1')
+    # Same server as Start-E2EStack.ps1; the password still comes from PGPASSWORD.
+    $env:PGHOST = $stack.PgHost
+    $env:PGPORT = $stack.PgPort
+    $env:PGUSER = $stack.PgUser
+    try {
+        Invoke-Psql -Psql (Resolve-Psql) -Database 'postgres' -Sql "DROP DATABASE IF EXISTS $($stack.Database) WITH (FORCE);" | Out-Null
+        Write-Host "Dropped $($stack.Database)"
+    }
+    catch {
+        Write-Warning "Could not drop $($stack.Database): $($_.Exception.Message)"
+    }
 }
 Remove-Item $statePath -Force

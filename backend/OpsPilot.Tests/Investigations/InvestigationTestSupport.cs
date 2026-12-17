@@ -111,13 +111,13 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
     /// <summary>Extra configuration applied after the defaults (Phase 6 metrics, faults and environment tests).</summary>
     public Dictionary<string, string?> ExtraSettings { get; init; } = [];
     public string Environment { get; init; } = "Development";
-    /// <summary>When set, the API runs against this real SQL Server database instead of the in-memory provider.</summary>
-    public string? SqlConnectionString { get; init; }
+    /// <summary>When set, the API runs against this real PostgreSQL database instead of the in-memory provider.</summary>
+    public string? DatabaseConnectionString { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environment);
-        builder.UseSetting("ConnectionStrings:Default", SqlConnectionString ?? "Server=unused.invalid;Database=unused");
+        builder.UseSetting("ConnectionStrings:Default", DatabaseConnectionString ?? "Server=unused.invalid;Database=unused");
         builder.UseSetting("Frontend:Origin", "http://localhost:5173");
         builder.UseSetting("DevAuth:Enabled", "true");
         builder.UseSetting("InvestigationStart:PermitsPerMinute", StartPermitsPerMinute.ToString());
@@ -131,7 +131,7 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
             builder.UseSetting(key, value);
         builder.ConfigureTestServices(services =>
         {
-            if (SqlConnectionString is null)
+            if (DatabaseConnectionString is null)
             {
                 var options = new DbContextOptionsBuilder<OpsPilotDbContext>().UseInMemoryDatabase(_databaseName).AddInterceptors(Fault).Options;
                 services.RemoveAll<DbContextOptions<OpsPilotDbContext>>();
@@ -143,15 +143,15 @@ public sealed class InvestigationApiFactory : WebApplicationFactory<ApiAssembly:
     }
 
     public OpsPilotDbContext NewContext(Guid? tenantId = null) =>
-        new(SqlConnectionString is null
+        new(DatabaseConnectionString is null
             ? new DbContextOptionsBuilder<OpsPilotDbContext>().UseInMemoryDatabase(_databaseName).Options
-            : new DbContextOptionsBuilder<OpsPilotDbContext>().UseSqlServer(SqlConnectionString).Options, tenantId, Clock);
+            : new DbContextOptionsBuilder<OpsPilotDbContext>().UseOpsPilotDatabase(DatabaseConnectionString).Options, tenantId, Clock);
 
     public async Task SeedAsync()
     {
         await using var db = NewContext();
         db.Tenants.AddRange(new Tenant { Id = TenantA, Name = "A" }, new Tenant { Id = TenantB, Name = "B" });
-        // Some tenant foreign keys exist only in SQL, not in the EF model, so tenants must be saved first on SQL Server.
+        // Some tenant foreign keys exist only in SQL, not in the EF model, so tenants must be saved first on PostgreSQL.
         await db.SaveChangesAsync();
         db.Users.AddRange(
             NewUser(ViewerA, TenantA, Role.Viewer),

@@ -1,19 +1,18 @@
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using OpsPilot.Domain.Knowledge;
 using OpsPilot.Domain.Tenancy;
 using OpsPilot.Infrastructure.Persistence;
+using OpsPilot.Tests.Support;
 
 namespace OpsPilot.Tests.Knowledge;
 
-/// <summary>Runs the real migration scripts on a disposable SQL Server database (ADR 0015).</summary>
+/// <summary>Runs the real migration scripts on a disposable PostgreSQL database (ADR 0015).</summary>
 public sealed class KnowledgeSqlSchemaTests : IAsyncLifetime
 {
-    private readonly string? _baseConnectionString = Environment.GetEnvironmentVariable("OPSPILOT_TEST_SQL_CONNECTION");
-    private string? _databaseName;
-    private string? _connectionString;
+    private PostgresTestDatabase? _database;
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task Migrations_apply_twice_and_match_the_ef_model()
     {
         await ApplyMigrationsAsync();
@@ -36,11 +35,11 @@ public sealed class KnowledgeSqlSchemaTests : IAsyncLifetime
             EmbeddingIdentity = "gemini/m/768/v1"
         });
         await db.SaveChangesAsync();
-        Assert.NotEmpty(document.RowVersion);
+        Assert.NotEqual(0u, document.RowVersion);
         Assert.Single(await db.KnowledgeChunks.ToListAsync());
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task Tenant_and_sha256_are_unique_among_non_deleted_documents()
     {
         await ApplyMigrationsAsync();
@@ -52,8 +51,8 @@ public sealed class KnowledgeSqlSchemaTests : IAsyncLifetime
 
         db.KnowledgeDocuments.Add(NewDocument(tenant, "same"));
         var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.IsType<SqlException>(duplicate.InnerException);
-        Assert.Contains(((SqlException)duplicate.InnerException!).Number, new[] { 2601, 2627 });
+        Assert.IsType<PostgresException>(duplicate.InnerException);
+        Assert.True(OpsPilotDatabase.IsUniqueViolation(duplicate));
 
         db.ChangeTracker.Clear();
         var stored = await db.KnowledgeDocuments.SingleAsync();
@@ -64,7 +63,7 @@ public sealed class KnowledgeSqlSchemaTests : IAsyncLifetime
         Assert.Equal(2, await db.KnowledgeDocuments.CountAsync());
     }
 
-    [SqlServerFact]
+    [PostgresFact]
     public async Task A_stale_rowversion_is_rejected()
     {
         await ApplyMigrationsAsync();
@@ -86,52 +85,6 @@ public sealed class KnowledgeSqlSchemaTests : IAsyncLifetime
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
     }
 
-    public async Task InitializeAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_baseConnectionString))
-            return;
-        var master = new SqlConnectionStringBuilder(_baseConnectionString) { InitialCatalog = "master" };
-        _databaseName = $"OpsPilotKnowledgeTests_{Guid.NewGuid():N}";
-        await using (var connection = new SqlConnection(master.ConnectionString))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"CREATE DATABASE [{_databaseName}]";
-            await command.ExecuteNonQueryAsync();
-        }
-        master.InitialCatalog = _databaseName;
-        _connectionString = master.ConnectionString;
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (_baseConnectionString is null || _databaseName is null)
-            return;
-        SqlConnection.ClearAllPools();
-        var master = new SqlConnectionStringBuilder(_baseConnectionString) { InitialCatalog = "master" };
-        await using var connection = new SqlConnection(master.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"ALTER DATABASE [{_databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_databaseName}];";
-        await command.ExecuteNonQueryAsync();
-    }
-
-    private async Task ApplyMigrationsAsync()
-    {
-        var directory = FindSqlDirectory();
-        foreach (var file in Directory.GetFiles(directory, "*.sql").Order(StringComparer.Ordinal))
-        {
-            for (var pass = 0; pass < 2; pass++)
-            {
-                await using var connection = new SqlConnection(_connectionString);
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = await File.ReadAllTextAsync(file);
-                await command.ExecuteNonQueryAsync();
-            }
-        }
-    }
-
     private async Task<Guid> SeedTenantAsync()
     {
         var tenant = Guid.NewGuid();
@@ -140,9 +93,6 @@ public sealed class KnowledgeSqlSchemaTests : IAsyncLifetime
         await db.SaveChangesAsync();
         return tenant;
     }
-
-    private OpsPilotDbContext Context(Guid? tenant) =>
-        new(new DbContextOptionsBuilder<OpsPilotDbContext>().UseSqlServer(_connectionString).Options, tenant);
 
     private static KnowledgeDocument NewDocument(Guid tenant, string seed) => new()
     {
@@ -157,13 +107,15 @@ public sealed class KnowledgeSqlSchemaTests : IAsyncLifetime
         UploadedByUserId = Guid.NewGuid(),
     };
 
-    private static string FindSqlDirectory()
+    public async Task InitializeAsync() => _database = await PostgresTestDatabase.CreateAsync("knowledge");
+
+    public async Task DisposeAsync()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "infrastructure", "sql")))
-            directory = directory.Parent;
-        return directory is null
-            ? throw new DirectoryNotFoundException("infrastructure/sql was not found above the test output directory.")
-            : Path.Combine(directory.FullName, "infrastructure", "sql");
+        if (_database is not null)
+            await _database.DisposeAsync();
     }
+
+    private Task ApplyMigrationsAsync() => _database!.ApplySchemaScriptsAsync();
+
+    private OpsPilotDbContext Context(Guid? tenant) => _database!.Context(tenant);
 }

@@ -10,11 +10,11 @@ using OpsPilot.Tests.Investigations;
 
 namespace OpsPilot.Tests.Reliability;
 
-/// <summary>SQL Server unavailable (ADR 0015): the connection settings point at a host that does not answer.</summary>
+/// <summary>Database unavailable (ADR 0015): the connection settings point at a host that does not answer.</summary>
 [Trait("Category", "FailureInjection")]
 public sealed class SqlOutageTests
 {
-    private const string Unreachable = "Server=127.0.0.1,1;Database=OpsPilot;User Id=sa;Password=Never_Disclosed!42;Connect Timeout=2;Encrypt=False";
+    private const string Unreachable = "Host=127.0.0.1;Port=1;Database=opspilot;Username=opspilot;Password=Never_Disclosed!42;Timeout=2";
 
     private static InvestigationApiFactory Factory() => new()
     {
@@ -47,7 +47,7 @@ public sealed class SqlOutageTests
         // From here the database is gone: every context now points at the unreachable server.
         await using var down = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            var options = new DbContextOptionsBuilder<OpsPilotDbContext>().UseSqlServer(Unreachable).Options;
+            var options = new DbContextOptionsBuilder<OpsPilotDbContext>().UseOpsPilotDatabase(Unreachable).Options;
             services.RemoveAll<DbContextOptions<OpsPilotDbContext>>();
             services.AddScoped(_ => options);
         }));

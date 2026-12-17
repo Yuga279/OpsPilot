@@ -9,10 +9,10 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115,<1.0",
     "httpx>=0.28.1,<1.0",
-    "opentelemetry-exporter-otlp>=1.30,<2.0",
+    "opentelemetry-exporter-otlp>=1.46,<2.0",
     "opentelemetry-instrumentation-fastapi>=0.51b0,<1.0",
     "opentelemetry-instrumentation-httpx>=0.51b0,<1.0",
-    "opentelemetry-sdk>=1.30,<2.0",
+    "opentelemetry-sdk>=1.46,<2.0",
     "prometheus-client>=0.21,<1.0",
     "pydantic-settings>=2.7,<3.0",
     "pypdf>=6.4,<7.0",

@@ -1,0 +1,41 @@
+// Grafana Alloy for local OpsPilot telemetry (ADR 0034).
+// The four services on the host send OTLP to localhost:4317 (gRPC) or 4318 (HTTP);
+// logs go to Loki and traces to Tempo. Metrics stay with Prometheus scraping /metrics (ADR 0029).
+
+otelcol.receiver.otlp "services" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    logs   = [otelcol.processor.batch.default.input]
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    logs   = [otelcol.exporter.otlphttp.loki.input]
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlphttp "loki" {
+  client {
+    endpoint = "http://opspilot-loki:3100/otlp"
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "opspilot-tempo:4317"
+
+    tls {
+      insecure = true
+    }
+  }
+}

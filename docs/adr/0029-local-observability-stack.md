@@ -1,6 +1,8 @@
 # ADR 0029: Local observability stack
 
-- Status: accepted
+- Status: accepted; runtime superseded by
+  [ADR 0033](./0033-docker-monitoring-stack.md) (Prometheus and Grafana run in
+  Docker; the rest of this decision stands)
 - Date: 2026-12-10
 - Plan: [Phase 6 — Reliability and evaluation](../plans/phase-6-reliability-evaluation.md)
 
@@ -50,3 +52,9 @@ the dashboard queries exists (see the verification section of
 [metrics.md](../operations/metrics.md)). Prometheus and Grafana are not
 installed on the development machine, so the dashboard has **not** yet been
 seen with live metrics. This ADR is verified when it has.
+
+Verified 2026-12-17, with the tools run in Docker instead of as binaries
+([ADR 0033](./0033-docker-monitoring-stack.md)): Prometheus scraped all four
+services on the end-to-end stack, and after the Playwright demo flow 22 of the
+dashboard's 28 queries returned live series; the other six have no events to
+show. Details are in ADR 0033's Validation section.

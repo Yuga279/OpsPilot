@@ -78,7 +78,8 @@ public sealed class InternalTasksController(
                     Type = body.Type,
                     Step = body.Step,
                     PayloadJson = payloadJson,
-                    OccurredAtUtc = body.OccurredAtUtc ?? now,
+                    // Stored as UTC whatever offset the runtime sent (ADR 0032 row 7); the instant is unchanged.
+                    OccurredAtUtc = (body.OccurredAtUtc ?? now).ToUniversalTime(),
                 });
                 task.MarkRunning(now);
                 if (body.Type == "StepStarted" && body.Step is not null)

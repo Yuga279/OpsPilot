@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Anything but development or test is treated as production: test-only features refuse to start.
     environment: Literal["development", "test", "production"] = "production"
     metrics_enabled: bool | None = None  # default: on in development and test, off otherwise
+    # Traces and logs go to this OTLP gRPC endpoint when set, e.g. http://localhost:4317 for local Alloy (ADR 0034).
+    otel_exporter_otlp_endpoint: str | None = None
     fault_injection: str | None = None  # ADR 0015, e.g. "openrouter=timeout:2;gemini=status_503:1"
     model_provider: Literal["openrouter", "fake"] = "openrouter"  # "fake" is a deterministic test model
 

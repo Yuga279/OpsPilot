@@ -1,23 +1,46 @@
+<#
+.SYNOPSIS
+Creates the local OpsPilot PostgreSQL database if it is missing and applies every schema migration.
+
+.DESCRIPTION
+Connection settings come from PGHOST, PGPORT, PGUSER and PGPASSWORD (defaults: localhost, 5432,
+postgres; the password is required). Run Seed-DevelopmentData.ps1 afterwards for demo data.
+
+.EXAMPLE
+$env:PGPASSWORD = '<your postgres password>'
+./scripts/Initialize-LocalDatabase.ps1
+#>
 param(
-    [string] $Server = '.\SQLEXPRESS01',
-    [ValidatePattern('^[A-Za-z_][A-Za-z0-9_]{0,127}$')]
-    [string] $Database = 'OpsPilot'
+    [ValidatePattern('^[a-z_][a-z0-9_]{0,62}$')]
+    [string] $Database = 'opspilot',
+    [string] $Psql
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'PostgresTools.ps1')
 
-$sqlcmd = Get-Command sqlcmd -ErrorAction Stop
-$query = "IF DB_ID(N'$Database') IS NULL CREATE DATABASE [$Database];"
+$psqlPath = Resolve-Psql -Psql $Psql
+$settings = Get-PostgresSettings -Database $Database
 
-& $sqlcmd.Source -S $Server -E -b -Q $query
-if ($LASTEXITCODE -ne 0) {
-    throw "Failed to initialize database '$Database' on server '$Server'."
+$exists = Invoke-Psql -Psql $psqlPath -Database 'postgres' -Scalar `
+    -Sql "SELECT 1 FROM pg_database WHERE datname = '$Database';"
+if (-not $exists) {
+    Invoke-Psql -Psql $psqlPath -Database 'postgres' -Sql "CREATE DATABASE $Database ENCODING 'UTF8';" | Out-Null
+    Write-Output "Created database '$Database'."
 }
 
-$connectionString = "Server=$Server;Database=$Database;Integrated Security=True;TrustServerCertificate=True;Encrypt=True"
-& dotnet run --project (Join-Path $PSScriptRoot "..\backend\OpsPilot.Migrations\OpsPilot.Migrations.csproj") -- --connection $connectionString
-if ($LASTEXITCODE -ne 0) {
-    throw "Failed to apply schema migrations to database '$Database'."
+# The connection string reaches the migration runner through the environment, not the command line,
+# so the password does not appear in the process list.
+$previous = $env:ConnectionStrings__Default
+try {
+    $env:ConnectionStrings__Default = Get-NpgsqlConnectionString -Settings $settings
+    & dotnet run --project (Join-Path $PSScriptRoot '..\backend\OpsPilot.Migrations\OpsPilot.Migrations.csproj')
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to apply schema migrations to database '$Database'."
+    }
+}
+finally {
+    $env:ConnectionStrings__Default = $previous
 }
 
-Write-Output "Database '$Database' is ready on server '$Server'."
+Write-Output "Database '$Database' is ready on $($settings.Host):$($settings.Port)."

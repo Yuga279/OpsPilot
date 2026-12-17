@@ -1,65 +1,66 @@
-IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = 'tenancy')
-    EXEC('CREATE SCHEMA tenancy');
-IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = 'audit')
-    EXEC('CREATE SCHEMA audit');
-IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = 'messaging')
-    EXEC('CREATE SCHEMA messaging');
+-- 001: tenancy, audit and the transactional outbox (ADR 0032).
+-- PostgreSQL 16 or later. Identifiers are unquoted snake_case, matching EF Core's
+-- snake_case naming convention. There is no row-version column: EF Core uses the
+-- xmin system column for optimistic concurrency. Each script runs in one
+-- transaction with its history row (OpsPilot.Migrations), and is also safe to re-run.
 
-IF OBJECT_ID('tenancy.Tenants', 'U') IS NULL
-CREATE TABLE tenancy.Tenants (
-    Id uniqueidentifier NOT NULL CONSTRAINT PK_Tenants PRIMARY KEY,
-    Name nvarchar(200) NOT NULL,
-    Active bit NOT NULL CONSTRAINT DF_Tenants_Active DEFAULT(1),
-    RowVersion rowversion NOT NULL
+CREATE SCHEMA IF NOT EXISTS tenancy;
+CREATE SCHEMA IF NOT EXISTS audit;
+CREATE SCHEMA IF NOT EXISTS messaging;
+
+CREATE TABLE IF NOT EXISTS tenancy.tenants (
+    id uuid NOT NULL,
+    name varchar(200) NOT NULL,
+    active boolean NOT NULL DEFAULT true,
+    CONSTRAINT pk_tenants PRIMARY KEY (id)
 );
 
-IF OBJECT_ID('tenancy.Users', 'U') IS NULL
-CREATE TABLE tenancy.Users (
-    Id uniqueidentifier NOT NULL CONSTRAINT PK_Users PRIMARY KEY,
-    TenantId uniqueidentifier NOT NULL,
-    DisplayName nvarchar(200) NOT NULL,
-    Email nvarchar(320) NOT NULL,
-    Role int NOT NULL,
-    Active bit NOT NULL CONSTRAINT DF_Users_Active DEFAULT(1),
-    RowVersion rowversion NOT NULL,
-    CONSTRAINT FK_Users_Tenants FOREIGN KEY (TenantId) REFERENCES tenancy.Tenants(Id),
-    CONSTRAINT UX_Users_TenantEmail UNIQUE (TenantId, Email)
+CREATE TABLE IF NOT EXISTS tenancy.users (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    display_name varchar(200) NOT NULL,
+    -- Stored lowercase (ADR 0032 row 6), so the unique key is case-insensitive in effect.
+    email varchar(320) NOT NULL,
+    role integer NOT NULL,
+    active boolean NOT NULL DEFAULT true,
+    CONSTRAINT pk_users PRIMARY KEY (id),
+    CONSTRAINT fk_users_tenants FOREIGN KEY (tenant_id) REFERENCES tenancy.tenants (id),
+    CONSTRAINT ux_users_tenant_email UNIQUE (tenant_id, email),
+    -- Target of tenant-scoped foreign keys: a child row must reference a parent of its own tenant.
+    CONSTRAINT ux_users_tenant_id UNIQUE (tenant_id, id)
 );
 
-IF OBJECT_ID('audit.AuditEvents', 'U') IS NULL
-CREATE TABLE audit.AuditEvents (
-    Id uniqueidentifier NOT NULL CONSTRAINT PK_AuditEvents PRIMARY KEY,
-    TenantId uniqueidentifier NOT NULL,
-    ActorType int NOT NULL,
-    ActorId nvarchar(200) NOT NULL,
-    Action nvarchar(200) NOT NULL,
-    ResourceType nvarchar(200) NOT NULL,
-    ResourceId nvarchar(200) NOT NULL,
-    OccurredAtUtc datetimeoffset NOT NULL,
-    CorrelationId nvarchar(200) NOT NULL,
-    DetailsJson nvarchar(max) NOT NULL
+CREATE TABLE IF NOT EXISTS audit.audit_events (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    actor_type integer NOT NULL,
+    actor_id varchar(200) NOT NULL,
+    action varchar(200) NOT NULL,
+    resource_type varchar(200) NOT NULL,
+    resource_id varchar(200) NOT NULL,
+    occurred_at_utc timestamptz NOT NULL,
+    correlation_id varchar(200) NOT NULL,
+    details_json text NOT NULL,
+    CONSTRAINT pk_audit_events PRIMARY KEY (id)
 );
 
-IF OBJECT_ID('messaging.OutboxMessages', 'U') IS NULL
-CREATE TABLE messaging.OutboxMessages (
-    Id uniqueidentifier NOT NULL CONSTRAINT PK_OutboxMessages PRIMARY KEY,
-    TenantId uniqueidentifier NOT NULL,
-    Type nvarchar(200) NOT NULL,
-    PayloadJson nvarchar(max) NOT NULL,
-    CorrelationId nvarchar(200) NOT NULL,
-    TraceParent nvarchar(200) NOT NULL,
-    CreatedAtUtc datetimeoffset NOT NULL,
-    AvailableAtUtc datetimeoffset NOT NULL,
-    Attempts int NOT NULL CONSTRAINT DF_Outbox_Attempts DEFAULT(0),
-    LockOwner nvarchar(200) NULL,
-    LeaseExpiresAtUtc datetimeoffset NULL,
-    Status int NOT NULL CONSTRAINT DF_Outbox_Status DEFAULT(0),
-    LastError nvarchar(2000) NULL
+CREATE TABLE IF NOT EXISTS messaging.outbox_messages (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    type varchar(200) NOT NULL,
+    payload_json text NOT NULL,
+    correlation_id varchar(200) NOT NULL,
+    trace_parent varchar(200) NOT NULL,
+    created_at_utc timestamptz NOT NULL,
+    available_at_utc timestamptz NOT NULL,
+    attempts integer NOT NULL DEFAULT 0,
+    lock_owner varchar(200) NULL,
+    lease_expires_at_utc timestamptz NULL,
+    -- 0 Pending, 1 Processing, 2 Succeeded, 3 DeadLetter
+    status integer NOT NULL DEFAULT 0,
+    last_error varchar(2000) NULL,
+    CONSTRAINT pk_outbox_messages PRIMARY KEY (id)
 );
 
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes
-    WHERE name = 'IX_OutboxMessages_Status_AvailableAtUtc'
-      AND object_id = OBJECT_ID('messaging.OutboxMessages'))
-    CREATE INDEX IX_OutboxMessages_Status_AvailableAtUtc
-        ON messaging.OutboxMessages(Status, AvailableAtUtc);
+CREATE INDEX IF NOT EXISTS ix_outbox_messages_status_available_at_utc
+    ON messaging.outbox_messages (status, available_at_utc);

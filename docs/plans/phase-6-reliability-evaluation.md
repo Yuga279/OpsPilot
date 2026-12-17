@@ -22,7 +22,7 @@ the same change.
 
 | Decision | Choice | ADR |
 |---|---|---|
-| Local monitoring stack | Prometheus and Grafana as Windows binaries, configured from `infrastructure/prometheus/` and `infrastructure/grafana/` (data source and dashboards provisioned from files), started by a script. No Docker. | [ADR 0029](../adr/0029-local-observability-stack.md) |
+| Local monitoring stack | Prometheus and Grafana configured from `infrastructure/prometheus/` and `infrastructure/grafana/` (data source and dashboards provisioned from files). They run in Docker from `infrastructure/docker-compose.monitoring.yml`; `scripts/Start-Monitoring.ps1` remains for Windows binaries. The five apps stay Docker-free. | [ADR 0029](../adr/0029-local-observability-stack.md), [ADR 0033](../adr/0033-docker-monitoring-stack.md) |
 | End-to-end environment | A script starts the five apps on test ports with test environment files against a disposable database. CI runs the same suite with a SQL Server service container. | [ADR 0015](../adr/0015-test-strategy-and-failure-injection.md) |
 | Failure injection | Configuration-driven fault handlers on .NET outbound HTTP, the simulation executor, and the Python provider clients, enabled only in Development and tests. Process kill and restart for crash tests; invalid connection settings for SQL outages. | [ADR 0015](../adr/0015-test-strategy-and-failure-injection.md) |
 | UI end-to-end tests | One Playwright smoke test of the demo flow. | [ADR 0015](../adr/0015-test-strategy-and-failure-injection.md) |
@@ -114,9 +114,13 @@ action. Show actual test results with the matching metrics and traces.
   [failure-injection.md](../operations/failure-injection.md). RAG down during
   an investigation fails the run visibly (`knowledge_unavailable`) rather than
   degrading; crash and restart tests are in-process.
-- [ ] Prometheus and Grafana running locally with the committed dashboard.
-  Configuration and dashboard committed; the binaries are not installed, so
-  this has not been run (ADR 0029).
+- [x] Prometheus and Grafana running locally with the committed dashboard.
+  On 2026-12-17 the Docker compose stack (ADR 0033) ran against the
+  end-to-end stack: all four scrape targets `up`, Grafana's data source
+  healthy, the `opspilot-overview` dashboard provisioned, and after the
+  Playwright demo flow passed, 22 of the dashboard's 28 queries returned live
+  series. The other six have no events to show (5xx, LLM tokens, fallback,
+  provider errors).
 - [ ] RAG and agent evaluation reports meet the thresholds or record the
   gaps. The runners cover all three scenarios and the new questions, and the
   offline runs of 2026-12-15 are recorded. The live runs for q42–q47 and for

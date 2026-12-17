@@ -79,8 +79,11 @@ real credentials in `.env`: it indexes a canary into a fresh tenant, checks
 another tenant cannot retrieve it, deletes it, and checks that a dimension
 mismatch is refused before any write. It spends provider quota.
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT` in the API, worker, and RAG service
-environments to export their correlated W3C traces to the same OTLP collector.
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` in the API, worker, RAG service and Agent
+Runtime environments (here, in `.env`) to export their correlated W3C traces
+and their logs to the same OTLP collector; locally that is Alloy at
+`http://localhost:4317`, which stores logs in Loki and traces in Tempo
+([ADR 0034](../../docs/adr/0034-local-logs-and-traces.md)).
 In Development, spans are written to the console when no OTLP endpoint is
 configured. In other environments they are propagated but not exported unless
 an endpoint is set.

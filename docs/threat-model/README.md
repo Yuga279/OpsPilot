@@ -1,7 +1,7 @@
 # Threat model
 
 Status: complete for the MVP as of 2026-12-15 (Phase 6). It covers the five
-deployables, SQL Server, document storage, OpenRouter and Gemini, Pinecone,
+deployables, PostgreSQL, document storage, OpenRouter and Gemini, Pinecone,
 and the boundaries between them. It describes the system as built and run
 locally against a simulated environment. It does **not** claim the system is
 ready for production; the gaps are listed under [Residual risks](#residual-risks)
@@ -14,7 +14,7 @@ Test names below are in `backend/OpsPilot.Tests/` (.NET) or
 
 - Tenant-owned data: incidents, documents and chunks, evidence, hypotheses,
   remediation plans, approvals, actions, reports, and the audit history.
-- Credentials: SQL connection strings, internal service tokens, OpenRouter,
+- Credentials: database connection strings, internal service tokens, OpenRouter,
   Gemini and Pinecone keys, R2 keys in production.
 - Control of remediation: the ability to execute an action, even a simulated
   one, is the most sensitive capability in the system.
@@ -24,7 +24,7 @@ Test names below are in `backend/OpsPilot.Tests/` (.NET) or
 ## Trust boundaries
 
 ```text
- Browser ──(1)── .NET API ──(2)── SQL Server ──(2)── .NET Worker
+ Browser ──(1)── .NET API ──(2)── PostgreSQL ──(2)── .NET Worker
                     │                                   │
                     └────────────(3)──── RAG API ◄──(3)─┤
                                            │            │
@@ -36,7 +36,7 @@ Test names below are in `backend/OpsPilot.Tests/` (.NET) or
 ```
 
 1. Browser to the public .NET API.
-2. API and worker to SQL Server and document storage.
+2. API and worker to PostgreSQL and document storage.
 3. Internal service calls: API and worker to the RAG service and the Agent
    Runtime; Agent Runtime to the RAG service and back to the API's
    `/internal/v1` routes.
@@ -56,13 +56,13 @@ Test names below are in `backend/OpsPilot.Tests/` (.NET) or
 | Development sign-in exposed in production | Development auth and `/api/dev/*` refused outside Development | `Deployment/ProductionAuthAndAntiforgeryTests` |
 | Lost updates and replays | `If-Match` ETags; `Idempotency-Key` on starts and requests | `IncidentApiTests`, `RemediationApiTests.Request_validation_roles_isolation_and_idempotency` |
 
-### 2. API and worker to SQL Server and storage
+### 2. API and worker to PostgreSQL and storage
 
 | Threat | Mitigation | Tests |
 |---|---|---|
 | SQL injection | EF Core and parameterized SQL only | Code review; no string-built SQL in the data layer |
 | Audit tampering | Append-only audit table | `AuditAppendOnlyTests` |
-| Partial writes or duplicate effects on failure | Transactional outbox; idempotent handlers; unique keys | `SqlOutboxStoreTests`, `DiagnosticsOutboxTests`, `RemediationWorkerTests`, see [failure injection](../operations/failure-injection.md) |
+| Partial writes or duplicate effects on failure | Transactional outbox; idempotent handlers; unique keys | `PostgresOutboxStoreTests`, `DiagnosticsOutboxTests`, `RemediationWorkerTests`, see [failure injection](../operations/failure-injection.md) |
 | Path traversal through upload names | Storage keys are tenant/document/version; file names are reduced to a safe name | `Security/UploadSecurityTests` |
 | A worker message crosses tenants | Handlers load data with the message's tenant | `RemediationWorkerTests.Worker_handlers_stay_inside_the_message_tenant` |
 
@@ -92,7 +92,7 @@ Test names below are in `backend/OpsPilot.Tests/` (.NET) or
 | The model proposes a dangerous or unlisted action | .NET validates results: action allowlist, known targets in the tenant, parameter policy; invented fields ignored (ADR 0024, ADR 0025) | `Security/PromptInjectionTests`, `test_output_stays_schema_valid_and_allowlisted_despite_injection`, `test_a_model_that_obeys_the_injection_is_still_contained` |
 | Execution without approval | Approval is bound to a hash of action, target, parameters and version; any change invalidates it; the worker rechecks before applying (ADR 0025, ADR 0026) | The approval-binding suite in `Remediation/` (`RemediationApiTests`, `RemediationUnitTests`, `RemediationWorkerTests`) |
 | Invented evidence or citations | Hypotheses may cite only evidence issued to their task; unresolved citations removed or marked `Unverified` (ADR 0024) | `Investigations/InvestigationApiTests`, agent graph tests |
-| Stored script in incident text | Text is stored verbatim and returned as JSON with `X-Content-Type-Options: nosniff`; React escapes output | `Security/PromptInjectionTests`, `Security/HostileIncidentSqlTests` (create over HTTP on SQL Server), `Security/SecurityHeadersTests` |
+| Stored script in incident text | Text is stored verbatim and returned as JSON with `X-Content-Type-Options: nosniff`; React escapes output | `Security/PromptInjectionTests`, `Security/HostileIncidentSqlTests` (create over HTTP on PostgreSQL), `Security/SecurityHeadersTests` |
 
 ## Supply chain
 

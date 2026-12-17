@@ -8,6 +8,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.logs import SeverityNumber
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+from opentelemetry.sdk.trace import TracerProvider
 from investigation_support import FakeBackend, FakeModel, chat, make_settings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
@@ -19,6 +23,7 @@ from test_investigation_api import body, headers, wait_for
 
 from opspilot_agent.investigation import graph as graph_module
 from opspilot_agent.main import create_app
+from opspilot_agent.observability import OtlpLogHandler, configure_logging, correlation_id_var
 from opspilot_agent.metrics import AgentMetrics
 from opspilot_agent.model_provider import CURRENT_STEP, _FallbackRunnable, attach_observer
 from opspilot_agent.settings import Settings
@@ -243,3 +248,43 @@ def test_outbound_calls_continue_the_inbound_trace_as_a_child(tmp_path: Path) ->
         version, trace_id, parent_id, flags = value.split("-")
         assert trace_id == inbound_trace
         assert parent_id != inbound_parent and len(parent_id) == 16
+
+
+def test_log_records_reach_the_otlp_logger_redacted_and_linked_to_the_trace() -> None:
+    """ADR 0034: what goes to Loki is the redacted text, with the trace ID, and never the exporter's own logs."""
+    secret = "otlp-LEAKCHECK-secret-0042"
+    exporter = InMemoryLogRecordExporter()
+    provider = LoggerProvider()
+    provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
+    handler = OtlpLogHandler(provider.get_logger("test"))
+    configure_logging([secret])
+    logger = logging.getLogger("opspilot_agent.otlp_test")
+    logger.addHandler(handler)
+    token = correlation_id_var.set("corr-otlp-1")
+    try:
+        with TracerProvider().get_tracer("test").start_as_current_span("work") as span:
+            trace_id = span.get_span_context().trace_id
+            logger.warning("key %s was rejected", secret)
+            try:
+                raise RuntimeError(f"HTTP 401 for key={secret}")
+            except RuntimeError:
+                logger.exception("provider call failed")
+        logging.getLogger("opentelemetry.exporter.otlp").addHandler(handler)
+        logging.getLogger("opentelemetry.exporter.otlp").error("export failed")
+    finally:
+        correlation_id_var.reset(token)
+        logger.removeHandler(handler)
+        logging.getLogger("opentelemetry.exporter.otlp").removeHandler(handler)
+
+    records = [finished.log_record for finished in exporter.get_finished_logs()]
+    assert len(records) == 2  # the exporter's own record is dropped
+    warning, failure = records
+    assert warning.body == "key [REDACTED] was rejected"
+    assert warning.severity_number == SeverityNumber.WARN and warning.severity_text == "WARNING"
+    assert warning.attributes["logger"] == "opspilot_agent.otlp_test"
+    assert warning.attributes["correlation_id"] == "corr-otlp-1"
+    assert warning.trace_id == trace_id and failure.trace_id == trace_id
+    assert failure.severity_number == SeverityNumber.ERROR
+    assert failure.attributes["exception.type"] == "RuntimeError"
+    assert "[REDACTED]" in failure.attributes["exception.stacktrace"]
+    assert all(secret not in str(record.body) + str(dict(record.attributes)) for record in records)

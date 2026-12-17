@@ -40,9 +40,12 @@ Numbering starts at 0004; ADRs 0001–0003 were never written.
 | [0026](./0026-remediation-execution.md) | Simulated remediation execution | Accepted | 5 |
 | [0027](./0027-recovery-verification.md) | Recovery verification | Accepted | 5 |
 | [0028](./0028-incident-report-generation.md) | Incident report generation | Accepted | 5 |
-| [0029](./0029-local-observability-stack.md) | Local observability stack | Accepted | 6 |
+| [0029](./0029-local-observability-stack.md) | Local observability stack | Accepted; runtime superseded by 0033 | 6 |
 | [0030](./0030-evaluation-datasets-and-thresholds.md) | Evaluation datasets and thresholds | Accepted | 2, 6 |
-| [0031](./0031-production-hosting-and-data-plane.md) | Production hosting, data plane, and security boundary | Accepted | Production deployment |
+| [0031](./0031-production-hosting-and-data-plane.md) | Production hosting, data plane, and security boundary | Accepted; database path superseded by 0032 | Production deployment |
+| [0032](./0032-postgresql-data-plane.md) | Move the relational database from SQL Server to PostgreSQL, provider-neutral with Render by default | Accepted; implemented (acceptance gate in progress) | PostgreSQL migration |
+| [0033](./0033-docker-monitoring-stack.md) | Run the local monitoring stack (Prometheus and Grafana) in Docker | Accepted; verified | 6 |
+| [0034](./0034-local-logs-and-traces.md) | Store local logs and traces with Loki, Tempo and Alloy (OTLP from every service) | Accepted; verified | 6 |
 
 "Phase plans" names the plans whose decision tables link to the ADR.
 
@@ -54,10 +57,13 @@ These were settled before ADR numbering began and have no ADR file:
   Vue-specific Pinia/Router items in the original prompt do not apply.
 - Keep five independently runnable applications: frontend, .NET API, RAG API,
   Agent Runtime, and a separate background worker.
-- The worker is a .NET Worker Service using the .NET-owned SQL Server
-  transactional outbox for local dispatch; do not add a broker for the local
+- The worker is a .NET Worker Service using the .NET-owned transactional
+  outbox (PostgreSQL since [ADR 0032](./0032-postgresql-data-plane.md)) for local dispatch; do not add a broker for the local
   MVP without a new decision.
-- Local development is Windows-hosted without Docker. Production hosting was
+- Local development is Windows-hosted without Docker; the five applications
+  still run on the host, and only the monitoring stack runs in Docker
+  ([ADR 0033](./0033-docker-monitoring-stack.md), with logs and traces in
+  [ADR 0034](./0034-local-logs-and-traces.md)). Production hosting was
   originally undecided and is now recorded in
   [ADR 0031](./0031-production-hosting-and-data-plane.md).
 
@@ -82,8 +88,10 @@ now part of [ADR 0017](./0017-pinecone-index-configuration.md).
   cross-service transport. Local bearer tokens are accepted (ADRs 0008 and
   0016).
 - **Production hosting.** Decided in [ADR 0031](./0031-production-hosting-and-data-plane.md)
-  (Path A: managed SQL Server, Render application services, Cloudflare static
-  frontend and private R2 storage, and OIDC per [ADR 0011](./0011-development-authentication.md)).
+  (Render application services, Cloudflare static frontend and private R2
+  storage, and OIDC per [ADR 0011](./0011-development-authentication.md)); its
+  database path is superseded by [ADR 0032](./0032-postgresql-data-plane.md)
+  (PostgreSQL, Render by default).
 
 Do not treat a sample environment value as proof of provider access, model
 availability, cost, or Pinecone compatibility.

@@ -1,0 +1,30 @@
+# Tempo for local OpsPilot traces (ADR 0034): monolithic mode (target all, no Kafka), local block storage.
+# Traces arrive from Alloy over OTLP gRPC on the monitoring network; port 4317 is not published to the host.
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+# Tempo 3 compacts and applies retention in the backend worker (default 14 days).
+backend_worker:
+  compaction:
+    block_retention: 168h
+
+usage_report:
+  reporting_enabled: false

@@ -1,12 +1,12 @@
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using OpsPilot.Application.Observability;
 
 namespace OpsPilot.Worker;
 
 /// <summary>
-/// Feeds the <c>opspilot_outbox_messages</c> gauge (docs/operations/metrics.md). It counts messages by status in SQL
-/// every <see cref="Interval"/>, and the gauge reports the cached counts on each scrape, so a scrape never waits on SQL.
-/// A message reaches DeadLettered by three separate SQL paths, so counting the table is the only complete source.
+/// Feeds the <c>opspilot_outbox_messages</c> gauge (docs/operations/metrics.md). It counts messages by status in the
+/// database every <see cref="Interval"/>, and the gauge reports the cached counts on each scrape, so a scrape never waits
+/// on the database. A message reaches DeadLettered by three separate SQL paths, so counting the table is the only complete source.
 /// </summary>
 public sealed class OutboxBacklogMonitor(IConfiguration configuration, ILogger<OutboxBacklogMonitor> logger) : BackgroundService
 {
@@ -34,9 +34,11 @@ public sealed class OutboxBacklogMonitor(IConfiguration configuration, ILogger<O
             {
                 _counts = await ReadAsync(connectionString, stoppingToken);
             }
-            catch (Exception exception) when (exception is SqlException or InvalidOperationException)
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
-                // Keep the last counts; readiness reports the outage.
+                // Keep the last counts; readiness reports the outage. A metrics feed must never stop the worker: an
+                // unhandled exception here would end the host (BackgroundServiceExceptionBehavior.StopHost), so even a
+                // malformed connection string (ArgumentException from Npgsql) is only logged.
                 logger.LogWarning("Outbox backlog could not be read ({Error}).", exception.GetType().Name);
             }
             try
@@ -52,10 +54,10 @@ public sealed class OutboxBacklogMonitor(IConfiguration configuration, ILogger<O
 
     private static async Task<IReadOnlyList<(string, long)>> ReadAsync(string connectionString, CancellationToken cancellationToken)
     {
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var command = new SqlCommand(
-            "SELECT Status, COUNT_BIG(*) FROM messaging.OutboxMessages WHERE Status IN (0, 1, 3) GROUP BY Status;", connection);
+        await using var command = new NpgsqlCommand(
+            "SELECT status, COUNT(*) FROM messaging.outbox_messages WHERE status IN (0, 1, 3) GROUP BY status;", connection);
         var found = new Dictionary<int, long>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))

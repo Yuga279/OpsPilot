@@ -150,8 +150,10 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         if (assignee.HasValue) query = query.Where(x => x.AssigneeId == assignee.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
-            query = query.Where(x => x.Title.Contains(term) || x.Number.Contains(term));
+            // Case-insensitive (ADR 0032 row 6). PostgreSQL compares text case-sensitively, so both sides are
+            // lowercased; Contains becomes strpos(), so % and _ in the term match literally.
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(x => x.Title.ToLower().Contains(term) || x.Number.ToLower().Contains(term));
         }
 
         var total = await query.CountAsync(cancellationToken);
@@ -496,8 +498,9 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
                    Enum.TryParse(number.ToString(), out parsed);
         return false;
     }
-    private static string ETag(byte[] rowVersion) => $"\"{ETagValue(rowVersion)}\"";
-    private static string ETagValue(byte[] rowVersion) => Convert.ToBase64String(rowVersion);
+    // The ETag is the row's PostgreSQL xmin (ADR 0032 row 5). Clients treat it as an opaque string.
+    private static string ETag(uint rowVersion) => $"\"{ETagValue(rowVersion)}\"";
+    private static string ETagValue(uint rowVersion) => rowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static ProblemDetails ProblemDetailsFor(string type, string detail) => new()
     {
         Status = StatusCodes.Status409Conflict,

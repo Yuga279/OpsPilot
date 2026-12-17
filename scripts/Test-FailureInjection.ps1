@@ -5,12 +5,12 @@ Python tests marked failure_injection for the Agent Runtime and the RAG API. Wor
 
 .DESCRIPTION
 Console output and the .NET trx file are written to .e2e/failure-injection/. The script exits 1 when any part fails
-(or runs no tests) and 0 only when all three parts pass. Tests that need SQL Server are skipped, not failed, unless
-OPSPILOT_TEST_SQL_CONNECTION is set; the summary prints the skipped count so a skip is never mistaken for a pass.
+(or runs no tests) and 0 only when all three parts pass. Tests that need PostgreSQL are skipped, not failed, unless
+OPSPILOT_TEST_DB_CONNECTION is set; the summary prints the skipped count so a skip is never mistaken for a pass.
 
 .EXAMPLE
 pwsh scripts/Test-FailureInjection.ps1
-$env:OPSPILOT_TEST_SQL_CONNECTION = 'Server=localhost,1433;Database=master;User Id=sa;Password=...;Encrypt=False;TrustServerCertificate=True'
+$env:OPSPILOT_TEST_DB_CONNECTION = 'Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=...'
 pwsh scripts/Test-FailureInjection.ps1 -NoBuild
 #>
 param(
@@ -67,8 +67,8 @@ foreach ($r in $results) {
     $status = if ($ok) { 'PASS' } else { 'FAIL' }
     Write-Host ("{0}  {1}  {2}" -f $status, $r.Part, $r.Summary)
 }
-if (-not $env:OPSPILOT_TEST_SQL_CONNECTION) {
-    Write-Host 'Note: OPSPILOT_TEST_SQL_CONNECTION is not set, so the SQL Server tests above were skipped.'
+if (-not $env:OPSPILOT_TEST_DB_CONNECTION) {
+    Write-Host 'Note: OPSPILOT_TEST_DB_CONNECTION is not set, so the PostgreSQL tests above were skipped.'
 }
 Write-Host "Logs and trx: $out"
 if ($failed) { exit 1 }

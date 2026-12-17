@@ -28,7 +28,7 @@ public sealed class IncidentApiTests
 
         await using var db = new OpsPilotDbContext(options, tenantId);
         var incident = await db.Incidents.SingleAsync(x => x.Id == incidentId);
-        incident.RowVersion = new byte[] { 1, 2, 3 };
+        incident.RowVersion = 123;
         await db.SaveChangesAsync();
 
         var controller = NewController(db, tenantId);
@@ -64,10 +64,10 @@ public sealed class IncidentApiTests
 
         await using var dbA = new OpsPilotDbContext(options, tenantA);
         var incident = await dbA.Incidents.SingleAsync(x => x.Id == incidentId);
-        incident.RowVersion = new byte[] { 1 };
+        incident.RowVersion = 1;
         await dbA.SaveChangesAsync();
         var controller = NewController(dbA, tenantA);
-        controller.Request.Headers.IfMatch = "\"AQ==\"";
+        controller.Request.Headers.IfMatch = "\"1\"";
         var conflict = await controller.Patch(
             incidentId,
             JsonDocument.Parse("""{"status":"Investigating"}""").RootElement,
@@ -145,7 +145,7 @@ public sealed class IncidentApiTests
         Status = IncidentStatus.New
     };
 
-    private static IncidentsController NewController(OpsPilotDbContext db, Guid tenantId)
+    internal static IncidentsController NewController(OpsPilotDbContext db, Guid tenantId)
     {
         var controller = new IncidentsController(db, new AuditWriter(db))
         {

@@ -5,11 +5,16 @@ import logging
 
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.logs import SeverityNumber
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from pydantic import SecretStr, ValidationError
 from test_v1_api import RUNBOOK, TOKENS, Harness, make_settings
 
 from opspilot_rag.main import create_app
+from opspilot_rag.observability import OtlpLogHandler, configure_logging, correlation_id_var
 from opspilot_rag.settings import Settings
 
 SECRETS = {
@@ -232,3 +237,43 @@ def test_the_fake_providers_serve_the_whole_flow_without_keys() -> None:
     identity = harness.client.get("/v1/embedding-identity", headers=harness.headers("dotnet-api")).json()
     assert identity["index_compatible"] is True and identity["provider"] == "fake"
     assert RUNBOOK  # the same runbook the other tests use
+
+
+def test_log_records_reach_the_otlp_logger_redacted_and_linked_to_the_trace() -> None:
+    """ADR 0034: what goes to Loki is the redacted text, with the trace ID, and never the exporter's own logs."""
+    secret = "otlp-LEAKCHECK-secret-0042"
+    exporter = InMemoryLogRecordExporter()
+    provider = LoggerProvider()
+    provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
+    handler = OtlpLogHandler(provider.get_logger("test"))
+    configure_logging([secret])
+    logger = logging.getLogger("opspilot_rag.otlp_test")
+    logger.addHandler(handler)
+    token = correlation_id_var.set("corr-otlp-1")
+    try:
+        with TracerProvider().get_tracer("test").start_as_current_span("work") as span:
+            trace_id = span.get_span_context().trace_id
+            logger.warning("key %s was rejected", secret)
+            try:
+                raise RuntimeError(f"HTTP 401 for key={secret}")
+            except RuntimeError:
+                logger.exception("provider call failed")
+        logging.getLogger("opentelemetry.exporter.otlp").addHandler(handler)
+        logging.getLogger("opentelemetry.exporter.otlp").error("export failed")
+    finally:
+        correlation_id_var.reset(token)
+        logger.removeHandler(handler)
+        logging.getLogger("opentelemetry.exporter.otlp").removeHandler(handler)
+
+    records = [finished.log_record for finished in exporter.get_finished_logs()]
+    assert len(records) == 2  # the exporter's own record is dropped
+    warning, failure = records
+    assert warning.body == "key [REDACTED] was rejected"
+    assert warning.severity_number == SeverityNumber.WARN and warning.severity_text == "WARNING"
+    assert warning.attributes["logger"] == "opspilot_rag.otlp_test"
+    assert warning.attributes["correlation_id"] == "corr-otlp-1"
+    assert warning.trace_id == trace_id and failure.trace_id == trace_id
+    assert failure.severity_number == SeverityNumber.ERROR
+    assert failure.attributes["exception.type"] == "RuntimeError"
+    assert "[REDACTED]" in failure.attributes["exception.stacktrace"]
+    assert all(secret not in str(record.body) + str(dict(record.attributes)) for record in records)

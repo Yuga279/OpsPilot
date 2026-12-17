@@ -1,0 +1,111 @@
+# Local monitoring for OpsPilot itself, in Docker: Prometheus (metrics), Loki (logs),
+# Tempo (traces), Alloy (OTLP collector) and Grafana. ADRs 0033 and 0034.
+#
+#   docker compose -f infrastructure/docker-compose.monitoring.yml up -d
+#   docker compose -f infrastructure/docker-compose.monitoring.yml down
+#
+# Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (admin / admin on first start)
+# Alloy UI:   http://localhost:12345  OTLP in: localhost:4317 (gRPC), localhost:4318 (HTTP)
+# The OpsPilot services run on the host. Prometheus scrapes them through
+# host.docker.internal (see prometheus/prometheus.docker.yml); they push logs and
+# traces to Alloy when OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 is set.
+name: opspilot-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: opspilot-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - monitoring
+
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: opspilot-loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki/loki.docker.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks:
+      - monitoring
+
+  tempo:
+    image: grafana/tempo:3.1.2
+    container_name: opspilot-tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    ports:
+      - "3200:3200"
+    volumes:
+      - ./tempo/tempo.docker.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+    networks:
+      - monitoring
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    container_name: opspilot-alloy
+    restart: unless-stopped
+    depends_on:
+      - loki
+      - tempo
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=0.0.0.0:12345
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "12345:12345"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+    networks:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    container_name: opspilot-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # Read by provisioning/dashboards/opspilot.yml.
+      OPSPILOT_GRAFANA_DASHBOARDS: /var/lib/grafana/dashboards
+    volumes:
+      - ./grafana/provisioning/datasources-docker:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - monitoring
+
+volumes:
+  prometheus-data:
+    name: opspilot-prometheus-data
+  grafana-data:
+    name: opspilot-grafana-data
+  loki-data:
+    name: opspilot-loki-data
+  tempo-data:
+    name: opspilot-tempo-data
+
+networks:
+  monitoring:
+    name: opspilot-monitoring

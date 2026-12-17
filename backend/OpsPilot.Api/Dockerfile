@@ -28,4 +28,6 @@ COPY --from=build /out/migrations /migrations/
 ENV ASPNETCORE_ENVIRONMENT=Production
 EXPOSE 8080
 USER $APP_UID
-ENTRYPOINT ["sh", "-c", "ASPNETCORE_URLS=http://+:${PORT:-8080} exec dotnet OpsPilot.Api.dll"]
+# RUN_MIGRATIONS_ON_START=true applies schema migrations before the API starts, for hosts without a pre-deploy
+# step (render.free.yaml). The tool holds an advisory lock, so concurrent starts are safe. Off by default.
+ENTRYPOINT ["sh", "-c", "if [ \"$RUN_MIGRATIONS_ON_START\" = \"true\" ]; then /migrations/OpsPilot.Migrations || exit 1; fi; ASPNETCORE_URLS=http://+:${PORT:-8080} exec dotnet OpsPilot.Api.dll"]

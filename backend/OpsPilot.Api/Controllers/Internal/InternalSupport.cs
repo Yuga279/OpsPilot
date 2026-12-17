@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using OpsPilot.Infrastructure.Persistence;
 
 namespace OpsPilot.Api.Controllers;
 
@@ -45,7 +45,7 @@ public static class InvestigationHttp
             : context.TraceIdentifier;
 
     public static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqlException { Number: 2601 or 2627 };
+        OpsPilotDatabase.IsUniqueViolation(exception);
 
     public static string ProblemType(string code) => $"https://opspilot.local/problems/{code}";
 }
