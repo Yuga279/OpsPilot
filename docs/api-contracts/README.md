@@ -34,6 +34,10 @@ trusted .NET boundary; do not accept a model-generated tenant identity.
    narrative sections ([ADR 0028](../adr/0028-incident-report-generation.md)).
    All execution remains .NET-controlled and simulated. Defined in
    [`remediation-v1.md`](./remediation-v1.md).
+5. **Alert ingestion:** webhook routes for Alertmanager, Grafana and a generic
+   format, authenticated by per-tenant ingestion keys, plus the Admin routes
+   that manage those keys ([ADR 0035](../adr/0035-alert-ingestion.md)). Defined
+   in [`alert-ingestion-v1.md`](./alert-ingestion-v1.md).
 
 Define schemas before implementation of each integration. Producers generate
 OpenAPI, and the snapshots are committed under

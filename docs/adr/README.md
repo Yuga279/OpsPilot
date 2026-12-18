@@ -46,7 +46,7 @@ Numbering starts at 0004; ADRs 0001–0003 were never written.
 | [0032](./0032-postgresql-data-plane.md) | Move the relational database from SQL Server to PostgreSQL, provider-neutral with Render by default | Accepted; implemented (acceptance gate in progress) | PostgreSQL migration |
 | [0033](./0033-docker-monitoring-stack.md) | Run the local monitoring stack (Prometheus and Grafana) in Docker | Accepted; verified | 6 |
 | [0034](./0034-local-logs-and-traces.md) | Store local logs and traces with Loki, Tempo and Alloy (OTLP from every service) | Accepted; verified | 6 |
-| [0035](./0035-alert-ingestion.md) | Open incidents from monitoring alerts (Alertmanager and Grafana webhooks, per-tenant ingestion keys) | Proposed | [Alert ingestion](../plans/alert-ingestion.md) |
+| [0035](./0035-alert-ingestion.md) | Open incidents from monitoring alerts (Alertmanager and Grafana webhooks, per-tenant ingestion keys) | Accepted | [Alert ingestion](../plans/alert-ingestion.md) |
 
 "Phase plans" names the plans whose decision tables link to the ADR.
 

@@ -14,6 +14,7 @@ import { ApprovalPage } from './remediation/ApprovalPage'
 import { ApprovalsInboxPage } from './remediation/ApprovalsInboxPage'
 import { AuditPage } from './remediation/AuditPage'
 import { ReportPage } from './remediation/ReportPage'
+import { AlertIntegrationsPage } from './alerting/AlertIntegrationsPage'
 import { defaultHash, parseRoute, sectionOf, titleOf, useHash } from './routing'
 import type { Route, Section } from './routing'
 
@@ -24,13 +25,14 @@ const seededUsers = [
   { id: '10000000-0000-0000-0000-000000000004', label: 'Admin', summary: 'Manages users and knowledge; cannot approve remediation' },
 ] as const
 
-const navigation: { section: Section; href: string; label: string; soon?: boolean }[] = [
+const navigation: { section: Section; href: string; label: string; soon?: boolean; adminOnly?: boolean }[] = [
   { section: 'dashboard', href: '#dashboard', label: 'Dashboard' },
   { section: 'incidents', href: '#incidents', label: 'Incidents' },
   { section: 'knowledge', href: '#knowledge', label: 'Knowledge' },
   { section: 'search', href: '#search', label: 'Search' },
   { section: 'approvals', href: '#approvals', label: 'Approvals' },
   { section: 'audit', href: '#audit', label: 'Audit', soon: true },
+  { section: 'alert-integrations', href: '#alert-integrations', label: 'Alert integrations', adminOnly: true },
 ]
 
 function focusMain() {
@@ -133,7 +135,7 @@ function App() {
           </div>
         </div>
         {me && <nav className="navigation" aria-label="Primary">
-          {navigation.map(item => (
+          {navigation.filter(item => !item.adminOnly || me.role === 'Admin').map(item => (
             <a key={item.section} href={item.href} aria-current={activeSection === item.section ? 'page' : undefined}>
               <span className={`nav-icon nav-icon-${item.section}`} aria-hidden="true" />
               {item.label}
@@ -205,6 +207,7 @@ function RouteView({ route, me }: { route: Route; me: Me }) {
     case 'incident-report': return <ReportPage id={route.id} />
     case 'incident-audit': return <AuditPage me={me} id={route.id} />
     case 'audit': return <ComingSoon title="Audit" description="Trace every action taken in your workspace. This area is planned for a later release." />
+    case 'alert-integrations': return me.role === 'Admin' ? <AlertIntegrationsPage /> : <AdminOnly />
     case 'not-found': return <NotFound />
   }
 }
@@ -230,6 +233,17 @@ function NotFound() {
       <h1 id="not-found-title">Page not found</h1>
       <p className="page-description">The page you were looking for does not exist or has moved.</p>
       <div className="placeholder-actions"><a className="primary-link" href={defaultHash}>Go to dashboard</a></div>
+    </section>
+  )
+}
+
+function AdminOnly() {
+  return (
+    <section className="content workspace-placeholder" aria-labelledby="admin-only-title">
+      <p className="eyebrow">ACCESS RESTRICTED</p>
+      <h1 id="admin-only-title">Alert integrations</h1>
+      <p className="page-description">Only Admins can manage alert integrations.</p>
+      <div className="placeholder-actions"><a className="secondary-link" href={defaultHash}>Go to dashboard</a></div>
     </section>
   )
 }

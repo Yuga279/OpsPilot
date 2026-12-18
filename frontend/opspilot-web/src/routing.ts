@@ -13,9 +13,10 @@ export type Route =
   | { name: 'incident-report'; id: string }
   | { name: 'incident-audit'; id: string }
   | { name: 'audit' }
+  | { name: 'alert-integrations' }
   | { name: 'not-found' }
 
-export type Section = 'dashboard' | 'incidents' | 'knowledge' | 'search' | 'approvals' | 'audit'
+export type Section = 'dashboard' | 'incidents' | 'knowledge' | 'search' | 'approvals' | 'audit' | 'alert-integrations'
 
 export const defaultHash = '#dashboard'
 
@@ -37,7 +38,8 @@ export function parseRoute(hash: string): Route {
     case 'knowledge': return id ? { name: 'document', id: decodeURIComponent(id) } : { name: 'knowledge' }
     case 'approvals': return id ? { name: 'approval', id: decodeURIComponent(id) } : { name: 'approvals' }
     case 'search':
-    case 'audit': return id ? { name: 'not-found' } : { name: head }
+    case 'audit':
+    case 'alert-integrations': return id ? { name: 'not-found' } : { name: head }
     default: return { name: 'not-found' }
   }
 }
@@ -66,6 +68,7 @@ export function titleOf(route: Route): string {
     case 'search': return 'Search knowledge'
     case 'approvals': return 'Approvals'
     case 'audit': return 'Audit'
+    case 'alert-integrations': return 'Alert integrations'
     case 'approval': return 'Approval'
     case 'incident-report': return 'Incident report'
     case 'incident-audit': return 'Incident audit'

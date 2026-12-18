@@ -6,7 +6,10 @@ public enum IncidentEventType
     FieldChanged,
     StatusChanged,
     Assigned,
-    Reopened
+    Reopened,
+    // ADR 0035: an alert of the incident's group fired, or the last firing alert cleared. Neither changes the status.
+    AlertFired,
+    AlertResolved
 }
 
 public sealed class IncidentEvent

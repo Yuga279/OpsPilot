@@ -118,7 +118,7 @@ services:
       - key: DevAuth__Enabled
         value: "false"
       - key: Database__RequiredSchemaVersion
-        value: 005-remediation.sql
+        value: 006-alerting.sql
       # The internal postgresql:// URL; the services convert it to an Npgsql connection string at startup.
       - key: ConnectionStrings__Default
         fromDatabase:
@@ -174,7 +174,7 @@ services:
       - key: PORT
         value: "8080"
       - key: Database__RequiredSchemaVersion
-        value: 005-remediation.sql
+        value: 006-alerting.sql
       # The internal postgresql:// URL; the services convert it to an Npgsql connection string at startup.
       - key: ConnectionStrings__Default
         fromDatabase:

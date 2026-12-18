@@ -36,7 +36,7 @@ The setting takes either form:
     target GitHub environment has a `DATABASE_CONNECTION_STRING` secret, and
     then GitHub's runners must be able to reach the database.
 - **The schema check:** set `Database__RequiredSchemaVersion` to the last
-  script name (currently `005-remediation.sql`). The API and worker then
+  script name (currently `006-alerting.sql`). The API and worker then
   refuse to start against an older schema.
 
 ## Render (default)

@@ -1,0 +1,80 @@
+# Local demonstration of alert ingestion (ADR 0035): Grafana alerting sends its notifications to the OpsPilot API,
+# which opens an incident. Docker stack only: docker-compose.monitoring.yml mounts this folder as Grafana's
+# alerting provisioning; the native Grafana of scripts/Start-Monitoring.ps1 does not read it.
+#
+# The ingestion key comes from OPSPILOT_ALERT_KEY in infrastructure/.env (ignored by git). Create it with
+# scripts/New-LocalAlertIntegration.ps1. Without a key, OpsPilot answers 401 and no incident is opened.
+#
+# Note: provisioning a notification policy replaces Grafana's whole policy tree. That is fine for this local
+# stack; do not copy this file to a shared Grafana as-is.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: OpsPilot
+    receivers:
+      - uid: opspilot-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://host.docker.internal:5270/ingest/v1/alerts/alertmanager
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: $OPSPILOT_ALERT_KEY
+
+policies:
+  - orgId: 1
+    receiver: OpsPilot
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 1m
+    repeat_interval: 4h
+
+groups:
+  - orgId: 1
+    name: opspilot-demo
+    folder: OpsPilot
+    interval: 30s
+    rules:
+      # Stop the RAG service and an incident opens within about two minutes; start it again and the incident
+      # records that the alert cleared.
+      - uid: opspilot-rag-down
+        title: OpsPilotRagDown
+        condition: C
+        for: 1m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: high
+          environment: development
+          service: opspilot-rag
+        annotations:
+          summary: The OpsPilot RAG service is down
+          description: Prometheus has not been able to scrape opspilot-rag (up == 0) for 1 minute.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: opspilot-prometheus
+            model:
+              refId: A
+              expr: up{job="opspilot-rag"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]

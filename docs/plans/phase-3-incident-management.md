@@ -29,7 +29,7 @@ the same change.
 | Incident number | Per-tenant sequence formatted `INC-000123`, allocated from a per-tenant counter row inside the create transaction; unique per tenant. | [ADR 0021](../adr/0021-incident-model.md) |
 | Status rules | The transition table below. Users make only manual transitions; the system makes the rest. | [ADR 0022](../adr/0022-incident-status-model.md) |
 | Update format | `PATCH` with JSON Merge Patch over an allowlisted set of fields; `If-Match` required. | [ADR 0021](../adr/0021-incident-model.md) |
-| Alert ingestion | Deferred beyond the MVP: it is in the product vision but not in Module A, and the source value `Alert` is reserved for it. Adding it later needs a new ADR. | [ADR 0021](../adr/0021-incident-model.md) |
+| Alert ingestion | Deferred beyond the MVP by ADR 0021; since 2026-12-18 superseded by ADR 0035: Alertmanager, Grafana and generic webhooks open incidents with source `Alert` ([alert ingestion plan](./alert-ingestion.md)). | [ADR 0021](../adr/0021-incident-model.md), [ADR 0035](../adr/0035-alert-ingestion.md) |
 
 ### Status transitions
 
@@ -145,5 +145,6 @@ cannot change incidents, and another tenant's incidents return 404.
 ## Out of scope
 
 - The system transitions' triggers (Phases 4 and 5).
-- Alert ingestion, deferred by [ADR 0021](../adr/0021-incident-model.md).
+- Alert ingestion, deferred by [ADR 0021](../adr/0021-incident-model.md) and later built under
+  [ADR 0035](../adr/0035-alert-ingestion.md).
 - Comments, notifications, SLA timers, and editing the service catalogue.

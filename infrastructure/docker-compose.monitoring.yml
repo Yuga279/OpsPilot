@@ -88,9 +88,15 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       # Read by provisioning/dashboards/opspilot.yml.
       OPSPILOT_GRAFANA_DASHBOARDS: /var/lib/grafana/dashboards
+      # Read by provisioning/alerting-docker/opspilot-alerts.yml (ADR 0035); set it in infrastructure/.env.
+      OPSPILOT_ALERT_KEY: ${OPSPILOT_ALERT_KEY:-}
+    # The alert webhook calls the OpsPilot API on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./grafana/provisioning/datasources-docker:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/provisioning/alerting-docker:/etc/grafana/provisioning/alerting:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     networks:

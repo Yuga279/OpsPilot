@@ -15,7 +15,11 @@ plan](../plans/production-deployment.md) holds the sequenced work. The
 - **Three scenarios.** Payment API pool exhaustion, Inventory API database CPU
   spike, and Notification API third-party outage. One scenario is active per
   tenant at a time.
-- **No alert ingestion.** Incidents are created by hand (ADR 0021).
+- **Alerts open incidents, but investigations stay simulated.** Alertmanager,
+  Grafana and generic webhooks open incidents (ADR 0035,
+  [alert-ingestion.md](./alert-ingestion.md)). An investigation of such an
+  incident still reads the simulated evidence, not the alert's real metrics or
+  logs, and nothing starts it automatically.
 - **The Audit page is a placeholder.** Audit records are written and are
   append-only, but there is no UI to browse them.
 - **The RAG service being down fails the investigation.** The knowledge step

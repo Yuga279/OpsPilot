@@ -147,7 +147,8 @@ public sealed class IncidentApiTests
 
     internal static IncidentsController NewController(OpsPilotDbContext db, Guid tenantId)
     {
-        var controller = new IncidentsController(db, new AuditWriter(db))
+        var audit = new AuditWriter(db);
+        var controller = new IncidentsController(db, audit, new OpsPilot.Infrastructure.Incidents.IncidentCreator(db, audit))
         {
             ControllerContext = new ControllerContext
             {

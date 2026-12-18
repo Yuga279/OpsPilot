@@ -1,4 +1,5 @@
 import { env } from '../config/env'
+import type { AlertIntegration, AlertIntegrationCreate, AlertIntegrationUpdate, AlertIntegrationWithKey, IncidentAlertList } from './types'
 
 let antiforgeryToken: string | null = null
 
@@ -82,3 +83,31 @@ export function readProblem(value: unknown): { detail: string | null; fieldError
   }
   return { detail: problem.detail?.trim() || null, fieldErrors }
 }
+
+export type ApiResult<T> = { ok: true; value: T } | { ok: false; status: number; detail: string | null; fieldErrors: Record<string, string> }
+
+async function call<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+  const { response, value } = await api<T>(path, init)
+  if (response.ok) return { ok: true, value }
+  return { ok: false, status: response.status, ...readProblem(value) }
+}
+
+const jsonBody = (body: unknown): RequestInit => ({ body: JSON.stringify(body) })
+
+export const listAlertIntegrations = (signal?: AbortSignal) =>
+  call<AlertIntegration[]>('/api/alert-integrations', { signal })
+
+export const createAlertIntegration = (body: AlertIntegrationCreate) =>
+  call<AlertIntegrationWithKey>('/api/alert-integrations', { method: 'POST', ...jsonBody(body) })
+
+export const updateAlertIntegration = (id: string, body: AlertIntegrationUpdate) =>
+  call<AlertIntegration>(`/api/alert-integrations/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(body) })
+
+export const rotateAlertIntegrationKey = (id: string) =>
+  call<AlertIntegrationWithKey>(`/api/alert-integrations/${encodeURIComponent(id)}/rotate`, { method: 'POST' })
+
+export const revokeAlertIntegration = (id: string) =>
+  call<undefined>(`/api/alert-integrations/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export const getIncidentAlerts = (incidentId: string, signal?: AbortSignal) =>
+  call<IncidentAlertList>(`/api/incidents/${encodeURIComponent(incidentId)}/alerts`, { signal })

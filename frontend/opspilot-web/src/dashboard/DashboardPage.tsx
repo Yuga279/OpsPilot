@@ -27,6 +27,8 @@ function describeActivity(item: DashboardActivity): string {
   switch (item.type) {
     case 'Created': return 'Incident created'
     case 'Reopened': return 'Reopened'
+    case 'AlertFired': return item.toValue ? `Alert fired: ${item.toValue}` : 'Alert fired'
+    case 'AlertResolved': return 'All alerts cleared'
     case 'Assigned': return 'Assignee changed'
     case 'StatusChanged': return item.toValue ? `Moved to ${humanize(item.toValue)}` : 'Status changed'
     case 'FieldChanged': return item.fieldName ? `${humanize(item.fieldName)} updated` : 'Details updated'

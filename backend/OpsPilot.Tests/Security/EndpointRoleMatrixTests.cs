@@ -36,6 +36,7 @@ public sealed partial class EndpointRoleMatrixTests : IAsyncLifetime
         ["GET api/incidents"] = Authenticated,
         ["GET api/incidents/{guid}"] = Authenticated,
         ["GET api/incidents/{guid}/events"] = Authenticated,
+        ["GET api/incidents/{guid}/alerts"] = Authenticated,
         ["GET api/incidents/{guid}/investigations"] = Authenticated,
         ["GET api/incidents/{guid}/evidence"] = Authenticated,
         ["GET api/incidents/{guid}/hypotheses"] = Authenticated,
@@ -74,6 +75,12 @@ public sealed partial class EndpointRoleMatrixTests : IAsyncLifetime
         ["POST api/knowledge/documents/{guid}/reindex"] = AdminOnly,
         ["POST api/knowledge/reindex"] = AdminOnly,
         ["POST api/dev/simulation/reset"] = AdminOnly,
+        // Alert integrations (ADR 0035).
+        ["GET api/alert-integrations"] = AdminOnly,
+        ["POST api/alert-integrations"] = AdminOnly,
+        ["PATCH api/alert-integrations/{guid}"] = AdminOnly,
+        ["POST api/alert-integrations/{guid}/rotate"] = AdminOnly,
+        ["DELETE api/alert-integrations/{guid}"] = AdminOnly,
     };
 
     private static readonly Dictionary<string, Guid> RoleUsers = new(StringComparer.Ordinal)
@@ -130,7 +137,10 @@ public sealed partial class EndpointRoleMatrixTests : IAsyncLifetime
         }
     }
 
-    /// <summary>The public API surface: controller endpoints outside /internal, health, metrics and OpenAPI.</summary>
+    /// <summary>
+    /// The public API surface: controller endpoints outside /internal, /ingest, health, metrics and OpenAPI. /ingest takes
+    /// ingestion keys, not roles; AlertIngestionAuthTests covers it.
+    /// </summary>
     public static IReadOnlyList<(string Key, string Method, string Path)> DiscoverPublicEndpoints(IServiceProvider services)
     {
         var result = new List<(string, string, string)>();
@@ -153,6 +163,7 @@ public sealed partial class EndpointRoleMatrixTests : IAsyncLifetime
 
     private static bool IsExcluded(string template) =>
         template.StartsWith("internal/", StringComparison.OrdinalIgnoreCase)
+        || template.StartsWith("ingest/", StringComparison.OrdinalIgnoreCase)
         || template.StartsWith("health", StringComparison.OrdinalIgnoreCase)
         || template.StartsWith("metrics", StringComparison.OrdinalIgnoreCase)
         || template.Contains("openapi", StringComparison.OrdinalIgnoreCase);

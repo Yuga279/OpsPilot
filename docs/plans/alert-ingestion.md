@@ -15,7 +15,7 @@ read simulated evidence (ADR 0007).
 ## Entry criteria
 
 - [ADR 0035](../adr/0035-alert-ingestion.md) is accepted by the owner.
-  **Not met: proposed on 2026-12-18.**
+  Met on 2026-12-18.
 - The PostgreSQL migration is merged (PR #5), so the new schema script is
   written once, in PostgreSQL.
 - Phase 3's incident model and Phase 6's Docker monitoring stack (ADR 0033)
@@ -23,9 +23,9 @@ read simulated evidence (ADR 0007).
 
 ## Decisions
 
-Proposed on 2026-12-18 in [ADR 0035](../adr/0035-alert-ingestion.md). They
-await owner acceptance. Once accepted, change one only through a new ADR, and
-update this table and the Phase 3 decision table in the same change.
+Accepted on 2026-12-18 in [ADR 0035](../adr/0035-alert-ingestion.md). Change
+one only through a new ADR, and update this table and the Phase 3 decision
+table in the same change.
 
 | # | Decision | Proposal |
 |---|---|---|
@@ -38,29 +38,29 @@ update this table and the Phase 3 decision table in the same change.
 | 7 | Investigation | Not started automatically. |
 | 8 | Limits | 1 MiB and 200 alerts per request (413). 60 requests a minute per integration (429). Labels and annotations are stored with size caps; raw bodies and keys are never stored or logged. |
 
-**Owner questions** that change the build if answered differently:
+**Owner questions**, answered on 2026-12-18 by accepting the proposal:
 
-- Should a cleared alert resolve the incident automatically when nobody has
-  touched it (still `New`, no investigation)? The proposal says no (decision 5).
-- Should high-severity alerts start an investigation automatically?
-  The proposal says no (decision 7). Each run spends model quota.
-- Is the generic format needed now, or is Alertmanager/Grafana enough for the
-  first release?
+- A cleared alert does not resolve the incident, even one nobody has touched
+  (decision 5).
+- No alert starts an investigation automatically (decision 7).
+- The generic format ships in the first release.
 
 ## Work items
 
 ### 1. One incident creation path
 
-- Move incident creation (validation, per-tenant number allocation in the
-  serializable transaction, the `Created` event and the audit record) from
-  `IncidentsController.Create` into an application service, for example
-  `IncidentCreation` in `OpsPilot.Application`. It takes the source and the
-  actor (user, or service with an ID) as inputs.
-- `IncidentsController.Create` calls it with source `Manual`. Its public
-  behaviour and OpenAPI snapshot do not change.
-- Retry the transaction up to three times on a PostgreSQL serialization
-  failure (`40001`). Alert bursts make concurrent creates more likely than
-  manual use does.
+- Move incident creation (per-tenant number allocation, the `Created` event
+  and the audit record) from `IncidentsController.Create` into
+  `IncidentCreator` in `OpsPilot.Infrastructure/Incidents`, next to
+  `IAuditWriter`: it needs the DbContext, which Application cannot reference
+  (ADR 0009). It runs inside the caller's transaction and takes the source and
+  the actor (user, or service with an ID) as inputs.
+- `IncidentsController.Create` calls it with source `Manual`. Its behaviour
+  and response do not change.
+- Alert ingestion retries a whole attempt, up to five times, on a counter
+  conflict, a serialization failure, a deadlock or a first-incident counter
+  race. The manual path keeps its serializable transaction and no retry, as
+  before.
 
 ### 2. Domain and persistence
 
@@ -101,7 +101,8 @@ version together.
     "labels"?, "startsAt"?, "url"? } ] }`. `key` acts as the fingerprint;
     without `groupKey`, each alert is its own group.
 - Processing, in one transaction:
-  1. Insert the group row if it is new, then lock it (`SELECT … FOR UPDATE`).
+  1. Insert the group row if it is new, then lock it (`SELECT … FOR UPDATE`),
+     in a read-committed transaction (see ADR 0035 decision 4).
   2. If the group has no current incident, or that incident is `Resolved`,
      and at least one alert is firing, create an incident through work item 1
      (source `Alert`, actor = the integration) and make it current. If a
@@ -125,7 +126,7 @@ version together.
 |---|---|---|
 | `GET /api/alert-integrations` | Admin | List integrations (never the key). |
 | `POST /api/alert-integrations` | Admin | Create; the response holds the key once. |
-| `PATCH /api/alert-integrations/{id}` | Admin | Change name, fallbacks, service label, active. `If-Match` required. |
+| `PATCH /api/alert-integrations/{id}` | Admin | Change name, fallbacks, service label, active. No `If-Match`, like `PATCH /api/users/{id}`. |
 | `POST /api/alert-integrations/{id}/rotate` | Admin | Issue a new key; the old one stops working at once. |
 | `DELETE /api/alert-integrations/{id}` | Admin | Revoke. |
 | `GET /api/incidents/{id}/alerts` | Viewer | Alerts attached to an incident. |
@@ -150,7 +151,8 @@ role test, ProblemDetails errors and an updated OpenAPI snapshot in
 
 ### 6. Local stack and demonstration
 
-- Grafana provisioning under `infrastructure/grafana/provisioning/alerting/`:
+- Grafana provisioning under `infrastructure/grafana/provisioning/alerting-docker/`
+  (Docker only, like `datasources-docker/`):
   a webhook contact point pointing at
   `http://host.docker.internal:5270/ingest/v1/alerts/alertmanager`, a
   notification policy, and a demo rule
@@ -190,21 +192,29 @@ role test, ProblemDetails errors and an updated OpenAPI snapshot in
 
 ## Acceptance gate
 
-- [ ] ADR 0035 is accepted, and the owner questions above are answered.
+- [x] ADR 0035 is accepted, and the owner questions above are answered
+      (2026-12-18).
 - [ ] A Grafana alert rule in the local Docker stack fires (stop the RAG
       service) and the incident appears in OpsPilot within two minutes with
       source `Alert`, severity High and environment Development. Starting the
-      service again adds `AlertResolved` to the same incident.
-- [ ] Sending the same Alertmanager notification twice, and two copies at the
-      same time, gives one incident.
-- [ ] Tenant isolation, key revocation and the `/ingest` versus `/api`
-      scheme separation pass their integration tests.
-- [ ] Manual incident creation behaves exactly as before: the existing
-      Phase 3 tests pass and the public response is unchanged.
+      service again adds `AlertResolved` to the same incident. **Not run yet:**
+      the provisioning and `New-LocalAlertIntegration.ps1` are in place, but
+      Docker was not available on 2026-12-18.
+- [ ] Sending the same Alertmanager notification twice, and eight copies at
+      the same time, gives one incident. Written as `AlertIngestionPostgresTests`;
+      **waiting for a green CI run** (no local PostgreSQL on 2026-12-18).
+- [x] Key revocation and rotation, and the `/ingest` versus `/api` and
+      `/internal` scheme separation, pass `AlertIngestionAuthTests` and
+      `AlertIntegrationsApiTests`. Tenant isolation passes for management;
+      for ingestion it is in `AlertIngestionPostgresTests` (CI).
+- [x] Manual incident creation behaves as before: the Phase 3 tests pass,
+      and the only snapshot change on `/api/incidents` is the new optional
+      `source` filter.
 - [ ] Every new route has its role, tenant-isolation and role tests and an
-      updated contract snapshot, and CI is green.
-- [ ] The operations guide lets someone connect Grafana or Alertmanager
-      without reading code.
+      updated contract snapshot, and CI is green. Done locally (590 passed,
+      0 failed); **CI pending**.
+- [x] The [operations guide](../operations/alert-ingestion.md) explains how to
+      connect Grafana, Alertmanager or any webhook sender.
 
 ## Exit artifacts
 
@@ -227,4 +237,6 @@ role test, ProblemDetails errors and an updated OpenAPI snapshot in
 
 ## Status
 
-Proposed on 2026-12-18. Not started: waiting for ADR 0035 to be accepted.
+Built on 2026-12-18 on `feat/alert-ingestion`: backend, frontend, schema
+script `006-alerting.sql`, Grafana provisioning, local script and
+documentation. Open: the PostgreSQL tests in CI and the live Grafana run.

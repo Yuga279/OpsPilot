@@ -6,6 +6,380 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/ingest/v1/alerts/alertmanager": {
+      "post": {
+        "tags": [
+          "AlertIngestion"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/ingest/v1/alerts/generic": {
+      "post": {
+        "tags": [
+          "AlertIngestion"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/api/alert-integrations": {
+      "get": {
+        "tags": [
+          "AlertIntegrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertIntegrationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AlertIntegrations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAlertIntegrationRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAlertIntegrationRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAlertIntegrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIntegrationWithKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/alert-integrations/{id}": {
+      "patch": {
+        "tags": [
+          "AlertIntegrations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertIntegrationRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertIntegrationRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertIntegrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIntegrationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "AlertIntegrations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/alert-integrations/{id}/rotate": {
+      "post": {
+        "tags": [
+          "AlertIntegrations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIntegrationWithKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
     "/api/approvals": {
       "get": {
         "tags": [
@@ -651,6 +1025,13 @@
               "format": "int32",
               "default": 20
             }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/IncidentSource"
+            }
           }
         ],
         "responses": {
@@ -872,6 +1253,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IncidentEventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The signed-in role may not use this route"
+          }
+        }
+      }
+    },
+    "/api/incidents/{id}/alerts": {
+      "get": {
+        "tags": [
+          "Incidents"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentAlertList"
                 }
               }
             }
@@ -2431,6 +2858,92 @@
           }
         }
       },
+      "AlertIntegrationFormat": {
+        "type": "integer"
+      },
+      "AlertIntegrationResponse": {
+        "required": [
+          "id",
+          "name",
+          "format",
+          "keyPrefix",
+          "defaultSeverity",
+          "defaultEnvironment",
+          "serviceLabel",
+          "active",
+          "createdAtUtc",
+          "lastUsedAtUtc",
+          "revokedAtUtc",
+          "ingestPath"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "$ref": "#/components/schemas/AlertIntegrationFormat"
+          },
+          "keyPrefix": {
+            "type": "string"
+          },
+          "defaultSeverity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "defaultEnvironment": {
+            "$ref": "#/components/schemas/IncidentEnvironment"
+          },
+          "serviceLabel": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "ingestPath": {
+            "type": "string"
+          }
+        }
+      },
+      "AlertIntegrationWithKey": {
+        "required": [
+          "integration",
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "integration": {
+            "$ref": "#/components/schemas/AlertIntegrationResponse"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "AlertStatus": {
+        "type": "integer"
+      },
       "AntiforgeryResponse": {
         "required": [
           "token"
@@ -2753,6 +3266,36 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "CreateAlertIntegrationRequest": {
+        "required": [
+          "name",
+          "format",
+          "defaultSeverity",
+          "defaultEnvironment",
+          "serviceLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "$ref": "#/components/schemas/AlertIntegrationFormat"
+          },
+          "defaultSeverity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "defaultEnvironment": {
+            "$ref": "#/components/schemas/IncidentEnvironment"
+          },
+          "serviceLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3178,6 +3721,92 @@
         "type": "string",
         "format": "binary"
       },
+      "IncidentAlertList": {
+        "required": [
+          "items",
+          "allCleared"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentAlertResponse"
+            }
+          },
+          "allCleared": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IncidentAlertResponse": {
+        "required": [
+          "id",
+          "fingerprint",
+          "alertName",
+          "status",
+          "labels",
+          "annotations",
+          "generatorUrl",
+          "startsAtUtc",
+          "endsAtUtc",
+          "firstSeenAtUtc",
+          "lastSeenAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "alertName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AlertStatus"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "generatorUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "firstSeenAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "IncidentEnvironment": {
         "type": "integer"
       },
@@ -3421,6 +4050,46 @@
       },
       "IncidentStatus": {
         "type": "integer"
+      },
+      "IngestGroupResult": {
+        "required": [
+          "incidentId",
+          "incidentNumber",
+          "created"
+        ],
+        "type": "object",
+        "properties": {
+          "incidentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "incidentNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IngestResponse": {
+        "required": [
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngestGroupResult"
+            }
+          }
+        }
       },
       "InvestigationEventResponse": {
         "required": [
@@ -5140,6 +5809,56 @@
           }
         }
       },
+      "UpdateAlertIntegrationRequest": {
+        "required": [
+          "name",
+          "defaultSeverity",
+          "defaultEnvironment",
+          "serviceLabel",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultSeverity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IncidentSeverity"
+              }
+            ]
+          },
+          "defaultEnvironment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IncidentEnvironment"
+              }
+            ]
+          },
+          "serviceLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "active": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "UpdateUserRequest": {
         "required": [
           "role",
@@ -5267,6 +5986,12 @@
     }
   },
   "tags": [
+    {
+      "name": "AlertIngestion"
+    },
+    {
+      "name": "AlertIntegrations"
+    },
     {
       "name": "Approvals"
     },

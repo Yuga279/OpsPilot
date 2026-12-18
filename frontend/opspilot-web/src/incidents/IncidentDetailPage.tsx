@@ -2,6 +2,7 @@ import * as React from 'react'
 import { api, apiFetch } from '../api/client'
 import type { Incident, IncidentEvent, Me } from '../api/types'
 import { formatDateTime, formatRelative, humanize } from '../format'
+import { IncidentAlertsPanel } from '../alerting/IncidentAlertsPanel'
 import { InvestigationPanel } from '../investigation/InvestigationPanel'
 import type { RemediationSnapshot } from '../remediation/progress'
 import { RemediationPanel } from '../remediation/RemediationPanel'
@@ -20,6 +21,8 @@ function describeEvent(event: IncidentEvent): string {
     case 'StatusChanged': return 'Status changed'
     case 'Assigned': return 'Assignee changed'
     case 'Reopened': return 'Incident reopened'
+    case 'AlertFired': return 'Alert fired'
+    case 'AlertResolved': return 'All alerts cleared'
     case 'FieldChanged': return event.fieldName ? `${humanize(event.fieldName)} updated` : 'Details updated'
     default: return humanize(event.type)
   }
@@ -170,6 +173,7 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
           <p className="page-description heading-badges">
             <span className={`badge severity-${active.severity.toLowerCase()}`}>{active.severity}</span>
             <span className={`badge status status-${active.status.toLowerCase()}`}>{humanize(active.status)}</span>
+            {active.source === 'Alert' && <span className="badge">Alert</span>}
             <span>{active.serviceName ?? 'Unassigned service'} · {active.environment}</span>
           </p>
         </div>
@@ -254,6 +258,7 @@ export function IncidentDetailPage({ me, id }: { me: Me; id: string }) {
           {events && events.length === 0 && !currentEventFailure && <p className="muted-text">No events recorded yet.</p>}
         </section>
       </div>
+      {active.source === 'Alert' && <IncidentAlertsPanel incidentId={active.id} />}
       <InvestigationPanel
         incidentId={active.id}
         incidentStatus={active.status}

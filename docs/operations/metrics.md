@@ -43,6 +43,8 @@ covers all four. Request count and error rate come from its `_count` series.
 | `opspilot_outbox_messages` | gauge | `status` (`pending`, `processing`, `dead_lettered`) | Read from `messaging.OutboxMessages` by the worker on each scrape (cached for a few seconds). |
 | `opspilot_outbox_deliveries_total` | counter | `message_type`, `result` (`succeeded`, `retry`, `dead_lettered`) | The worker finishes handling one delivery. |
 | `opspilot_evidence_requests_total` | counter | `operation`, `outcome` (`created`, `replayed`, `rejected`) | The internal evidence route answers the Agent Runtime. |
+| `opspilot_alert_notifications_total` | counter | `format` (`alertmanager`, `generic`), `outcome` (`accepted`, `invalid`, `too_large`, `failed`) | `/ingest/v1/alerts/*` answers an authenticated sender (ADR 0035). Refused keys (401) and rate-limited calls (429) are not counted here; see the HTTP metrics. |
+| `opspilot_alert_incidents_created_total` | counter | `format` | An alert notification opens a new incident. |
 
 ## Agent Runtime
 

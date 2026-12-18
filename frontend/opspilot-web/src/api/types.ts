@@ -90,3 +90,55 @@ export type DashboardSummary = {
   trend: DashboardTrendDay[]
   generatedAtUtc: string
 }
+
+export type IncidentSeverity = 'Critical' | 'High' | 'Medium' | 'Low'
+export type IncidentEnvironment = 'Production' | 'Staging' | 'Development'
+export type IncidentSource = 'Manual' | 'Seed' | 'Alert'
+
+export type AlertIntegrationFormat = 'Alertmanager' | 'Generic'
+
+export type AlertIntegration = {
+  id: string
+  name: string
+  format: AlertIntegrationFormat
+  keyPrefix: string
+  defaultSeverity: IncidentSeverity
+  defaultEnvironment: IncidentEnvironment
+  serviceLabel: string
+  active: boolean
+  createdAtUtc: string
+  lastUsedAtUtc: string | null
+  revokedAtUtc: string | null
+  ingestPath: string
+}
+
+/** The plaintext key is returned once, on create and rotate. Never persist it. */
+export type AlertIntegrationWithKey = { integration: AlertIntegration; key: string }
+
+export type AlertIntegrationCreate = {
+  name: string
+  format: AlertIntegrationFormat
+  defaultSeverity: IncidentSeverity
+  defaultEnvironment: IncidentEnvironment
+  serviceLabel?: string
+}
+
+export type AlertIntegrationUpdate = Partial<Pick<AlertIntegration, 'name' | 'defaultSeverity' | 'defaultEnvironment' | 'serviceLabel' | 'active'>>
+
+export type IncidentAlertStatus = 'Firing' | 'Resolved'
+
+export type IncidentAlert = {
+  id: string
+  fingerprint: string
+  alertName: string
+  status: IncidentAlertStatus
+  labels: Record<string, string>
+  annotations: Record<string, string>
+  generatorUrl: string | null
+  startsAtUtc: string
+  endsAtUtc: string | null
+  firstSeenAtUtc: string
+  lastSeenAtUtc: string
+}
+
+export type IncidentAlertList = { items: IncidentAlert[]; allCleared: boolean }

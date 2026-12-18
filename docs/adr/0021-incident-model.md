@@ -40,7 +40,9 @@ ingesting operational alerts, but Module A only requires creating incidents.
 
 - Concurrent creates cannot receive the same number.
 - Adding alert ingestion later (for example `POST /api/alerts` with an
-  ingestion API key) needs a new ADR.
+  ingestion API key) needs a new ADR. That ADR is
+  [ADR 0035](./0035-alert-ingestion.md) (2026-12-18), which supersedes the
+  deferral above; source `Alert` is now in use.
 
 ## Validation
 

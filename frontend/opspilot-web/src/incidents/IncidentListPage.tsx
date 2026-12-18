@@ -2,7 +2,7 @@ import * as React from 'react'
 import { api } from '../api/client'
 import type { IncidentList, Me } from '../api/types'
 import { formatDateTime, formatRelative, humanize } from '../format'
-import { incidentSeverities, incidentStatuses } from './constants'
+import { incidentSeverities, incidentSources, incidentStatuses } from './constants'
 
 const pageSize = 20
 
@@ -10,16 +10,17 @@ export function IncidentListPage({ me }: { me: Me }) {
   const [data, setData] = React.useState<IncidentList | null>(null)
   const [status, setStatus] = React.useState('')
   const [severity, setSeverity] = React.useState('')
+  const [source, setSource] = React.useState('')
   const [search, setSearch] = React.useState('')
   const [debouncedSearch, setDebouncedSearch] = React.useState('')
   const [page, setPage] = React.useState(1)
   const [refreshToken, setRefreshToken] = React.useState(0)
   const [loadedQuery, setLoadedQuery] = React.useState<string | null>(null)
   const [loadError, setLoadError] = React.useState<{ query: string; message: string } | null>(null)
-  const queryKey = [status, severity, debouncedSearch, page, refreshToken].join('\u0000')
+  const queryKey = [status, severity, source, debouncedSearch, page, refreshToken].join('\u0000')
   const loading = loadedQuery !== queryKey
   const error = loadError?.query === queryKey ? loadError.message : ''
-  const hasFilters = Boolean(status || severity || search.trim())
+  const hasFilters = Boolean(status || severity || source || search.trim())
   const canCreate = me.role !== 'Viewer'
 
   React.useEffect(() => {
@@ -35,6 +36,7 @@ export function IncidentListPage({ me }: { me: Me }) {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
     if (status) query.set('status', status)
     if (severity) query.set('severity', severity)
+    if (source) query.set('source', source)
     if (debouncedSearch) query.set('search', debouncedSearch)
     void api<IncidentList>(`/api/incidents?${query}`, { signal: controller.signal }).then(({ response, value }) => {
       if (!response.ok) throw new Error('Unable to load incidents.')
@@ -47,11 +49,12 @@ export function IncidentListPage({ me }: { me: Me }) {
       if (!controller.signal.aborted) setLoadedQuery(queryKey)
     })
     return () => controller.abort()
-  }, [status, severity, debouncedSearch, page, queryKey])
+  }, [status, severity, source, debouncedSearch, page, queryKey])
 
   function clearFilters() {
     setStatus('')
     setSeverity('')
+    setSource('')
     setSearch('')
     setDebouncedSearch('')
     setPage(1)
@@ -79,6 +82,12 @@ export function IncidentListPage({ me }: { me: Me }) {
           <select aria-label="Filter severity" value={severity} onChange={event => { setSeverity(event.target.value); setPage(1) }}>
             <option value="">All severities</option>
             {incidentSeverities.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <label className="filter-field"><span>Source</span>
+          <select aria-label="Filter source" value={source} onChange={event => { setSource(event.target.value); setPage(1) }}>
+            <option value="">All sources</option>
+            {incidentSources.map(value => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         {hasFilters && <button type="button" className="text-button filters-clear" onClick={clearFilters}>Clear filters</button>}

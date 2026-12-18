@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using OpsPilot.Domain.Alerting;
 using OpsPilot.Domain.Audit;
 using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Knowledge;
@@ -43,6 +44,9 @@ public sealed class OpsPilotDbContext : DbContext
     public DbSet<AgentAction> AgentActions => Set<AgentAction>();
     public DbSet<RecoveryVerification> RecoveryVerifications => Set<RecoveryVerification>();
     public DbSet<IncidentReport> IncidentReports => Set<IncidentReport>();
+    public DbSet<AlertIntegration> AlertIntegrations => Set<AlertIntegration>();
+    public DbSet<AlertGroup> AlertGroups => Set<AlertGroup>();
+    public DbSet<Alert> Alerts => Set<Alert>();
 
     /// <summary>The tenant this context is scoped to, or null when it fails closed.</summary>
     public Guid? TenantId => _tenantId;
@@ -379,6 +383,49 @@ public sealed class OpsPilotDbContext : DbContext
             entity.HasIndex(x => new { x.TenantId, x.IncidentId, x.Version })
                 .IsUnique()
                 .HasDatabaseName("ux_incident_reports_incident_version");
+            entity.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        // ADR 0035. Tenant-scoped foreign keys live in 006-alerting.sql, as for the other modules.
+        modelBuilder.Entity<AlertIntegration>(entity =>
+        {
+            entity.ToTable("alert_integrations", "alerting");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(AlertIntegration.MaxNameLength).IsRequired();
+            entity.Property(x => x.KeyPrefix).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.KeyHash).IsRequired();
+            entity.Property(x => x.ServiceLabel).HasMaxLength(AlertIntegration.MaxServiceLabelLength).IsRequired();
+            entity.Property(x => x.RowVersion).IsXminRowVersion();
+            entity.Ignore(x => x.IsRevoked);
+            entity.HasIndex(x => x.KeyPrefix).IsUnique().HasDatabaseName("ux_alert_integrations_key_prefix");
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<AlertGroup>(entity =>
+        {
+            entity.ToTable("alert_groups", "alerting");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.GroupKeyHash).HasMaxLength(64).IsFixedLength().IsUnicode(false).IsRequired();
+            entity.Property(x => x.GroupKey).HasMaxLength(AlertGroup.MaxGroupKeyLength).IsRequired();
+            entity.Property(x => x.GroupLabelsJson).IsRequired();
+            entity.HasIndex(x => new { x.IntegrationId, x.GroupKeyHash }).IsUnique().HasDatabaseName("ux_alert_groups_integration_key");
+            entity.HasOne<AlertIntegration>().WithMany().HasForeignKey(x => x.IntegrationId);
+            entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
+        });
+
+        modelBuilder.Entity<Alert>(entity =>
+        {
+            entity.ToTable("alerts", "alerting");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Fingerprint).HasMaxLength(Alert.MaxFingerprintLength).IsRequired();
+            entity.Property(x => x.AlertName).HasMaxLength(Alert.MaxAlertNameLength).IsRequired();
+            entity.Property(x => x.LabelsJson).IsRequired();
+            entity.Property(x => x.AnnotationsJson).IsRequired();
+            entity.Property(x => x.GeneratorUrl).HasMaxLength(Alert.MaxGeneratorUrlLength);
+            entity.HasIndex(x => new { x.IncidentId, x.Fingerprint }).IsUnique().HasDatabaseName("ux_alerts_incident_fingerprint");
+            entity.HasIndex(x => new { x.TenantId, x.IncidentId }).HasDatabaseName("ix_alerts_tenant_incident");
+            entity.HasOne<AlertGroup>().WithMany().HasForeignKey(x => x.GroupId);
             entity.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId);
             entity.HasQueryFilter(x => _tenantId != null && x.TenantId == _tenantId);
         });

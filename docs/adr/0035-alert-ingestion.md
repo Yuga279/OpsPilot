@@ -1,10 +1,14 @@
 # ADR 0035: Open incidents from monitoring alerts
 
-- Status: proposed (2026-12-18). Decisions 1–8 await owner acceptance.
+- Status: accepted (2026-12-18). The owner asked for the plan to be built as
+  proposed, which accepts decisions 1–8 and answers the plan's three questions:
+  a cleared alert does not resolve the incident, nothing starts an
+  investigation automatically, and the generic format ships in the first
+  release.
 - Date: 2026-12-18
 - Plan: [Alert ingestion plan](../plans/alert-ingestion.md)
-- Supersedes, once accepted: the "Alert ingestion is deferred beyond the MVP"
-  line of [ADR 0021](./0021-incident-model.md). The rest of ADR 0021 stands.
+- Supersedes: the "Alert ingestion is deferred beyond the MVP" line of
+  [ADR 0021](./0021-incident-model.md). The rest of ADR 0021 stands.
 
 ## Context
 
@@ -67,8 +71,13 @@ answer in the existing decisions:
    attach to it and do not create a new incident. Each alert inside a group is
    tracked by its `fingerprint`, so a repeated notification for the same
    firing alert changes nothing except its last-seen time. Group rows are
-   locked during processing, so two concurrent copies of one notification
-   (for example from an Alertmanager HA pair) still open one incident.
+   locked (`SELECT … FOR UPDATE`) during processing, so two concurrent copies
+   of one notification (for example from an Alertmanager HA pair) still open
+   one incident. The transaction is read committed, not serializable: the row
+   lock orders notifications for a group, and a waiter must then see what the
+   lock holder committed instead of failing with a serialization error.
+   Number allocation stays safe through the counter row's concurrency check;
+   a losing attempt is retried, up to five times.
 5. **Clearing does not resolve.** When every alert in a group has cleared,
    OpsPilot adds an `AlertResolved` event to the incident and shows that the
    alert has cleared. It does not change the status: ADR 0022 is unchanged,
@@ -101,9 +110,11 @@ answer in the existing decisions:
 - `IncidentSource.Alert` comes into use. The public incident response does
   not change shape; `source` already exists.
 - A new `alerting` schema holds integrations, alert groups and alerts.
-- Incident creation (number allocation, validation, event and audit) moves
-  out of `IncidentsController` into one application service, so manual and
-  alert-created incidents cannot drift apart. This is also a step towards the
+- Incident creation (number allocation, event and audit) moves out of
+  `IncidentsController` into one service, `IncidentCreator`, so manual and
+  alert-created incidents cannot drift apart. It lives in Infrastructure, next
+  to `IAuditWriter`, because it needs the DbContext (ADR 0009); payload
+  parsing and field mapping are pure and live in Application. This is also a step towards the
   aggregate boundary in the [architecture remediation plan](../plans/architecture-remediation.md).
 - `IncidentEventType` gains `AlertFired` and `AlertResolved`.
 - In production, `/ingest` must be reachable from the customer's alerting
@@ -114,7 +125,25 @@ answer in the existing decisions:
 
 ## Validation
 
-Not yet validated. The plan's acceptance gate lists the evidence required:
-fixture tests for both formats, PostgreSQL integration tests for keys,
-tenant isolation, duplicates and concurrency, and a live run in which a
-Grafana alert rule in the local Docker stack opens an incident.
+2026-12-18, on branch `feat/alert-ingestion`:
+
+- Payload, mapping and key tests (`AlertPayloadTests`) cover both formats,
+  including a recorded Grafana 13 notification, every severity and
+  environment value, text limits, label size caps, unsafe links and key
+  parsing.
+- `AlertIngestionAuthTests` show that eleven kinds of bad credential get 401
+  on both routes and change nothing, that a key opens no `/api` or
+  `/internal` route, and the 400, 413 and 429 limits.
+  `AlertIntegrationsApiTests` cover create, list, patch, rotate, revoke,
+  per-tenant names and cross-tenant isolation.
+- The full .NET suite passed locally: 590 passed, 0 failed. Its 37
+  PostgreSQL tests were skipped because no server was available, among them
+  the eight `AlertIngestionPostgresTests` (duplicates, concurrent copies,
+  clearing, recurrence, tenant isolation, unknown services, the generic
+  format and the source filter) and the schema-script checks of
+  `006-alerting.sql`.
+- Manual run against the development PostgreSQL database (2026-12-18): an
+  Admin created an integration in the UI, and an Alertmanager-format
+  notification sent with its key opened an incident with source `Alert`.
+  **Still to record:** those tests green in CI, and the
+  live Grafana run of the plan's acceptance gate.

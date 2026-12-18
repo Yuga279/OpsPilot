@@ -42,6 +42,19 @@ public static class OpsPilotMetrics
     private static readonly Counter<long> EvidenceRequests = Meter.CreateCounter<long>(
         "opspilot.evidence.requests", description: "Internal evidence requests from the Agent Runtime.");
 
+    private static readonly Counter<long> AlertNotifications = Meter.CreateCounter<long>(
+        "opspilot.alert.notifications", description: "Alert notifications received on /ingest, by payload format and outcome (ADR 0035).");
+
+    private static readonly Counter<long> AlertIncidents = Meter.CreateCounter<long>(
+        "opspilot.alert.incidents.created", description: "Incidents opened by alert notifications, by payload format (ADR 0035).");
+
+    /// <summary>Outcomes: accepted, invalid, too_large, failed.</summary>
+    public static void AlertNotificationHandled(string format, string outcome) =>
+        AlertNotifications.Add(1, new KeyValuePair<string, object?>("format", format), new KeyValuePair<string, object?>("outcome", outcome));
+
+    public static void AlertIncidentCreated(string format) =>
+        AlertIncidents.Add(1, new KeyValuePair<string, object?>("format", format));
+
     public static void InvestigationFinished(string outcome, TimeSpan duration) =>
         InvestigationDuration.Record(Math.Max(0, duration.TotalSeconds), new KeyValuePair<string, object?>("outcome", outcome));
 

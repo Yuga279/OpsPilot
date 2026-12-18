@@ -23,6 +23,8 @@ using OpenTelemetry.Metrics;
 using OpsPilot.Integrations.Faults;
 using OpenTelemetry.Trace;
 using OpsPilot.Application.Observability;
+using OpsPilot.Infrastructure.Alerting;
+using OpsPilot.Infrastructure.Incidents;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -177,6 +179,12 @@ if (productionOidc)
 
 authentication.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ServiceTokenAuthenticationHandler>(
     ServiceTokenDefaults.Scheme, _ => { });
+// Alert ingestion keys, accepted on /ingest/* only (ADR 0035).
+authentication.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AlertIngestionKeyAuthenticationHandler>(
+    AlertIngestionDefaults.Scheme, _ => { });
+
+builder.Services.AddScoped<IncidentCreator>();
+builder.Services.AddScoped<AlertIngestionService>();
 
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 
@@ -203,6 +211,7 @@ builder.Services.AddHttpClient<IRagClient, RagClient>(client => client.Timeout =
 var searchPermitsPerMinute = builder.Configuration.GetValue("KnowledgeSearch:PermitsPerMinute", 30);
 var uploadPermitsPerMinute = builder.Configuration.GetValue("KnowledgeUpload:PermitsPerMinute", 20);
 var investigationStartPermitsPerMinute = builder.Configuration.GetValue("InvestigationStart:PermitsPerMinute", 10);
+var alertIngestionPermitsPerMinute = builder.Configuration.GetValue("AlertIngestion:PermitsPerMinute", 60);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -231,6 +240,16 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = investigationStartPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+    // Per alert integration (ADR 0035 decision 8). Authorization has already set the integration claim.
+    options.AddPolicy(AlertIngestionDefaults.RateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(AlertIngestionDefaults.IntegrationClaim) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = alertIngestionPermitsPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
             }));

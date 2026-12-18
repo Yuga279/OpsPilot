@@ -5,12 +5,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OpsPilot.Api.Authorization;
+using OpsPilot.Application.Alerting;
+using OpsPilot.Domain.Alerting;
 using OpsPilot.Domain.Audit;
 using OpsPilot.Domain.Incidents;
 using OpsPilot.Domain.Remediation;
 using OpsPilot.Application.Remediation;
 using OpsPilot.Domain.Investigations;
 using OpsPilot.Domain.Tenancy;
+using OpsPilot.Infrastructure.Incidents;
 using OpsPilot.Infrastructure.Persistence;
 
 namespace OpsPilot.Api.Controllers;
@@ -18,8 +21,24 @@ namespace OpsPilot.Api.Controllers;
 [ApiController]
 [Route("api/incidents")]
 [Authorize]
-public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit) : ControllerBase
+public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit, IncidentCreator creator) : ControllerBase
 {
+    public sealed record IncidentAlertResponse(
+        Guid Id,
+        string Fingerprint,
+        string AlertName,
+        AlertStatus Status,
+        IReadOnlyDictionary<string, string> Labels,
+        IReadOnlyDictionary<string, string> Annotations,
+        string? GeneratorUrl,
+        DateTimeOffset StartsAtUtc,
+        DateTimeOffset? EndsAtUtc,
+        DateTimeOffset FirstSeenAtUtc,
+        DateTimeOffset LastSeenAtUtc);
+
+    /// <summary><c>AllCleared</c> is true when the incident has alerts and none is firing (ADR 0035 decision 5).</summary>
+    public sealed record IncidentAlertList(IReadOnlyList<IncidentAlertResponse> Items, bool AllCleared);
+
     public sealed record CreateIncidentRequest(
         string Title,
         string? Description,
@@ -87,37 +106,15 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var counter = await db.TenantIncidentCounters
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId.Value, cancellationToken);
-        if (counter is null)
-        {
-            counter = new TenantIncidentCounter { TenantId = tenantId.Value, NextIncidentNumber = 1 };
-            db.TenantIncidentCounters.Add(counter);
-        }
-
-        var number = $"INC-{counter.NextIncidentNumber:000000}";
-        counter.NextIncidentNumber++;
-
         await ValidateReferences(tenantId.Value, request.ServiceId, request.AssigneeId, cancellationToken);
 
-        var incident = new Incident
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId.Value,
-            Number = number,
-            Title = request.Title.Trim(),
-            Description = request.Description?.Trim(),
-            Severity = request.Severity,
-            Environment = request.Environment,
-            Source = IncidentSource.Manual,
-            Status = IncidentStatus.New,
-            ServiceId = request.ServiceId,
-            AssigneeId = request.AssigneeId
-        };
-        db.Incidents.Add(incident);
-        db.IncidentEvents.Add(NewEvent(incident, tenantId.Value, IncidentEventType.Created, ActorId(), null, null, incident.Status.ToString()));
-        audit.Write(tenantId.Value, AuditActorType.User, ActorId(), "incident.create",
-            "Incident", incident.Id.ToString(), CorrelationId(), new { incident.Number, incident.Status });
+        var incident = await creator.AddAsync(
+            tenantId.Value,
+            new NewIncident(request.Title, request.Description, request.Severity, request.Environment,
+                IncidentSource.Manual, request.ServiceId, request.AssigneeId),
+            new IncidentActor(AuditActorType.User, ActorId()),
+            CorrelationId(),
+            cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -138,6 +135,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         [FromQuery] string sort = "created",
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] IncidentSource? source = null,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(page, 1);
@@ -148,6 +146,7 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         if (service.HasValue) query = query.Where(x => x.ServiceId == service.Value);
         if (environment.HasValue) query = query.Where(x => x.Environment == environment.Value);
         if (assignee.HasValue) query = query.Where(x => x.AssigneeId == assignee.Value);
+        if (source.HasValue) query = query.Where(x => x.Source == source.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
             // Case-insensitive (ADR 0032 row 6). PostgreSQL compares text case-sensitively, so both sides are
@@ -384,6 +383,24 @@ public sealed class IncidentsController(OpsPilotDbContext db, IAuditWriter audit
         var total = await query.CountAsync(cancellationToken);
         var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         return Ok(new IncidentEventPage(items, page, pageSize, total));
+    }
+
+    [HttpGet("{id:guid}/alerts")]
+    [Authorize(Policy = AuthorizationPolicies.Viewer)]
+    [ProducesResponseType<IncidentAlertList>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Alerts(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await db.Incidents.AnyAsync(x => x.Id == id, cancellationToken))
+            return NotFound();
+        var alerts = await db.Alerts.Where(x => x.IncidentId == id)
+            .OrderBy(x => x.StartsAtUtc).ThenBy(x => x.Fingerprint)
+            .ToListAsync(cancellationToken);
+        var items = alerts.Select(x => new IncidentAlertResponse(
+            x.Id, x.Fingerprint, x.AlertName, x.Status,
+            AlertIncidentMapping.ReadJson(x.LabelsJson), AlertIncidentMapping.ReadJson(x.AnnotationsJson),
+            x.GeneratorUrl, x.StartsAtUtc, x.EndsAtUtc, x.FirstSeenAtUtc, x.LastSeenAtUtc)).ToList();
+        return Ok(new IncidentAlertList(items, items.Count > 0 && items.All(x => x.Status == AlertStatus.Resolved)));
     }
 
     private void AddFieldEvent(Incident incident, string field, string? from, string? to)
