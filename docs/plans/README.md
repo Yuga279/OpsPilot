@@ -75,7 +75,7 @@ section.
 | §8 Security | Phase 1.1 (service auth, secrets); Phase 1.2 (tenancy, roles); every phase (validation, isolation tests); Phase 6 (security suites, threat model) |
 | §9 Observability | Phase 1.2 (OpenTelemetry, correlation, logs, `/metrics`); Phase 6 (Prometheus, Grafana, full metric set) |
 | §10 Repository structure | Phase 1.1 |
-| Product vision: alert ingestion | Not part of Module A; deferred beyond the MVP by [ADR 0021](../adr/0021-incident-model.md) |
+| Product vision: alert ingestion | Not part of Module A; deferred beyond the MVP by [ADR 0021](../adr/0021-incident-model.md). Planned in the [alert ingestion plan](./alert-ingestion.md) ([ADR 0035](../adr/0035-alert-ingestion.md), proposed). |
 
 ## Cross-phase rules
 
@@ -154,3 +154,12 @@ defects and design gaps found in the 2026-12-11 architecture review: CI and
 antiforgery bugs first, then use-case and aggregate boundaries in .NET, a
 shared Python package, provider strategies, and a single frontend HTTP
 client. It changes structure, not features.
+
+## Alert ingestion
+
+The [alert ingestion plan](./alert-ingestion.md) lets Prometheus Alertmanager
+and Grafana alerts open incidents through a webhook with per-tenant ingestion
+keys, one incident per alert group. It follows
+[ADR 0035](../adr/0035-alert-ingestion.md), proposed on 2026-12-18 and
+awaiting owner acceptance. Investigations still read simulated evidence;
+connecting them to real telemetry is a separate plan.
